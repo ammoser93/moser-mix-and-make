@@ -54,6 +54,7 @@
           <a class="top-nav__link" href="#pantry" data-nav="pantry">Pantry</a>
           <a class="top-nav__link" href="#frameworks" data-nav="frameworks">Frameworks</a>
           <a class="top-nav__link" href="#import" data-nav="import">Import</a>
+          <a class="top-nav__link" href="#admin" data-nav="admin" data-admin-only hidden>Admin</a>
         </nav>
 
         <!-- Right Toolbar: Account + Kindle-style Aa Display Settings -->
@@ -208,6 +209,7 @@
             <br />Access: <span class="tag" id="auth-user-role">checking…</span>
           </p>
           <p class="modal-card__hint" id="auth-role-hint"></p>
+          <a href="#admin" class="btn btn--primary modal-full-btn" id="auth-admin-link" style="margin-bottom:0.55rem;" hidden>Open Admin Page</a>
           <button type="button" class="btn modal-full-btn" id="auth-signout-btn">Sign Out</button>
         </div>
 
@@ -224,6 +226,10 @@
     <script src="js/db.js"></script>
     <script src="js/sample-data.js"></script>
     <script src="js/recipe-form.js"></script>
+    <script src="js/pantry.js"></script>
+    <script src="js/frameworks.js"></script>
+    <script src="js/importer.js"></script>
+    <script src="js/admin.js"></script>
     <script src="js/app.js"></script>
   </body>
 </html>

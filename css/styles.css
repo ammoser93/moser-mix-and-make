@@ -1755,6 +1755,528 @@ button {
   gap: 0.5rem;
 }
 
+/* --------------------------------------------------------------------------
+   Feature 7: Pantry Rows, Steppers, Flags & Inline Editor
+   -------------------------------------------------------------------------- */
+
+.inline-editor-card {
+  margin-bottom: 1.5rem;
+  padding: 1.15rem 1.25rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-md);
+  font-family: var(--font-sans);
+}
+
+.inline-editor-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.9rem;
+}
+
+.inline-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem 1.5rem;
+}
+
+.inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.86rem;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.inline-check input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+
+.inline-check strong {
+  color: var(--ink-primary);
+}
+
+.pantry-list {
+  border-top: 1px solid var(--rule);
+}
+
+.pantry-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+  padding: 0.85rem 0.65rem;
+  border-bottom: 1px solid var(--rule);
+  border-left: 3px solid transparent;
+  transition: background-color 0.12s ease;
+}
+
+.pantry-row:hover {
+  background-color: var(--bg-subtle);
+}
+
+.pantry-row--use-soon {
+  border-left-color: var(--status-low);
+}
+
+.pantry-row__main {
+  flex: 1 1 240px;
+}
+
+.pantry-row__title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.45rem;
+}
+
+.pantry-row__name {
+  font-family: var(--font-serif);
+  font-size: 1.04rem;
+  font-weight: 500;
+  color: var(--ink-primary);
+}
+
+.pantry-row__unit {
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.pantry-row__notes {
+  margin: 0.2rem 0 0;
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+.pantry-row__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.qty-stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  overflow: hidden;
+  font-family: var(--font-sans);
+}
+
+.qty-btn {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background: transparent;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.qty-btn:hover {
+  background-color: var(--bg-subtle);
+}
+
+.qty-value {
+  min-width: 30px;
+  padding: 0 0.4rem;
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.flag-pill {
+  min-height: 30px;
+  padding: 0 0.6rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-pill);
+  background-color: transparent;
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+  transition: all 0.14s ease;
+}
+
+.flag-pill:hover:not(:disabled) {
+  border-color: var(--rule-strong);
+  color: var(--ink-primary);
+}
+
+.flag-pill:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.flag-pill--warn.is-on {
+  border-color: var(--status-low);
+  background-color: var(--status-low-bg);
+  color: var(--status-low);
+  font-weight: 600;
+}
+
+.flag-pill--accent.is-on {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Grocery Pantry Cross-Check Badge */
+.pantry-match-badge {
+  margin-left: 0.45rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.pantry-match-badge--ok {
+  color: var(--status-ok);
+  background-color: var(--status-ok-bg);
+}
+
+.pantry-match-badge--low {
+  color: var(--status-low);
+  background-color: var(--status-low-bg);
+}
+
+.pantry-match-badge--out {
+  color: var(--status-out);
+  background-color: var(--status-out-bg);
+}
+
+/* --------------------------------------------------------------------------
+   Feature 8: Interactive Frameworks (Sourdough & Chili Calculators)
+   -------------------------------------------------------------------------- */
+
+.fw-card-cta {
+  margin-top: 0.85rem;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.fw-link-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+  margin-bottom: 1.25rem;
+  padding: 0.75rem 1rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+}
+
+.fw-link-bar__left,
+.fw-link-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.calc-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.15rem;
+  padding: 1.15rem 1.25rem;
+  margin-bottom: 1.25rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+}
+
+.calc-hero__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.calc-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.15rem;
+}
+
+.calc-metric {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-sans);
+}
+
+.calc-metric__label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--ink-muted);
+}
+
+.calc-metric__val {
+  font-family: var(--font-serif);
+  font-size: 1.3rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
+}
+
+.calc-metric--accent .calc-metric__val {
+  color: var(--accent);
+}
+
+.unit-box {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 0.55rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-page);
+  font-family: var(--font-sans);
+}
+
+.unit-box--lg {
+  height: 42px;
+  width: 145px;
+}
+
+.unit-box.is-readonly {
+  background-color: var(--bg-subtle);
+  border-color: var(--rule);
+}
+
+.unit-box input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font-size: 0.92rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--ink-primary);
+}
+
+.unit-box input:focus {
+  outline: none;
+}
+
+.unit-box span {
+  margin-left: 0.3rem;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.calc-sheet {
+  padding: 1.15rem 1.25rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+}
+
+.calc-table-head,
+.calc-row,
+.calc-total-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.5fr) 105px 115px 34px;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.calc-table-head {
+  padding-bottom: 0.55rem;
+  margin-bottom: 0.85rem;
+  border-bottom: 1px solid var(--rule-strong);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--ink-muted);
+}
+
+.calc-group + .calc-group {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+}
+
+.calc-group__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.6rem;
+}
+
+.calc-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.calc-row__name {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: var(--font-serif);
+  font-size: 0.98rem;
+}
+
+.calc-name-input {
+  width: 100%;
+  height: 34px;
+  padding: 0 0.55rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-page);
+  font-family: var(--font-serif);
+  font-size: 0.95rem;
+}
+
+.calc-total-row {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1.5px solid var(--rule-strong);
+  font-family: var(--font-sans);
+  font-size: 0.92rem;
+}
+
+.calc-total-pct {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-secondary);
+}
+
+/* Chili Scaler Controls & Lists */
+.cs-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.9rem;
+  padding: 1.1rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+}
+
+.cs-control-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.cs-control-box__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.cs-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.cs-ing-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.cs-ing-item__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+}
+
+.cs-ing-item__top strong {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cs-ing-item small {
+  display: block;
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+}
+
+/* Feature 10: Admin Sections */
+.admin-section {
+  padding: 1.25rem 1.35rem;
+  margin-bottom: 1.25rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+}
+
+.admin-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.admin-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.admin-list__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+}
+
+@media (max-width: 600px) {
+  .calc-table-head {
+    display: none;
+  }
+  .calc-row,
+  .calc-total-row {
+    grid-template-columns: 1fr 90px 96px 28px;
+    gap: 0.4rem;
+  }
+}
+
 .callout-note {
   margin-top: 1.75rem;
   padding: 0.95rem 1.15rem;

@@ -9,18 +9,23 @@
   const state = {
     route: "home",
     recipeId: null,
+    frameworkId: null,
+    frameworkRecipeId: null,
     recipeSearch: "",
     recipeCategory: "All",
     recipeSort: "name-asc",
     menuCategory: "All",
-    pantryFilter: "All",
-    chiliMeatLbs: 2.0,
     showGroceryList: false,
     checkedItems: new Set(),
+    checkedGroceryKeys: new Set(),
     weeklyPicks: loadWeeklyPicks(),
     recipes: (window.MOSER_SAMPLE_DATA?.recipes || []).map((r) => ({ ...r })),
     masterTags: [...(window.MOSER_SAMPLE_DATA?.masterTags || [])],
     pantry: (window.MOSER_SAMPLE_DATA?.pantry || []).map((item) => ({ ...item })),
+    admins: [],
+    pantryUI: { search: "", location: "All", flag: "all", showForm: false, editingId: null },
+    importerUI: { tab: "url", url: "", rawText: "", draftRecipe: null, error: "" },
+    importedDraftForEditor: null,
     prefs: loadPrefs(),
     authUser: null,
     isAdmin: false,
@@ -30,6 +35,7 @@
   };
 
   let liveUnsubs = [];
+  let adminUnsub = null;
 
   function isLive() {
     return state.syncMode === "live";
@@ -99,6 +105,7 @@
         if (state.isAdmin || (menu.recipeIds && menu.recipeIds.length)) {
           state.weeklyPicks = new Set(menu.recipeIds || []);
         }
+        state.checkedGroceryKeys = new Set(menu.checkedGroceryKeys || []);
         render();
       }, onErr)
     );
@@ -121,7 +128,9 @@
     "recipe-edit": "Edit Recipe",
     pantry: "Pantry & Freezer",
     frameworks: "Frameworks",
-    import: "Photo Import",
+    framework: "Frameworks",
+    import: "Recipe Importer",
+    admin: "Admin",
   };
 
   /* ------------------------------------------------------------------------
@@ -213,10 +222,15 @@
 
   function saveWeeklyPicks() {
     if (canEdit() && window.MoserDB) {
-      window.MoserDB.saveWeeklyMenu({ recipeIds: [...state.weeklyPicks] }).catch((err) => {
-        state.syncError = err?.message || "Could not save weekly menu picks.";
-        render();
-      });
+      window.MoserDB
+        .saveWeeklyMenu({
+          recipeIds: [...state.weeklyPicks],
+          checkedGroceryKeys: [...state.checkedGroceryKeys],
+        })
+        .catch((err) => {
+          state.syncError = err?.message || "Could not save weekly menu.";
+          render();
+        });
       return;
     }
     try {
@@ -345,6 +359,8 @@
           ? "You have full edit access — changes sync live across devices."
           : "Signed in with read-only access. Only accounts listed in Firebase's admins collection can make edits.";
       }
+      const adminLink = document.getElementById("auth-admin-link");
+      if (adminLink) adminLink.hidden = !state.isAdmin;
     } else {
       if (trigger) {
         trigger.classList.remove("is-signed-in");
@@ -359,6 +375,10 @@
       if (signedInView) signedInView.hidden = true;
       if (titleEl) titleEl.textContent = "Editor Sign In";
     }
+
+    document.querySelectorAll("[data-admin-only]").forEach((el) => {
+      el.hidden = !canEdit();
+    });
   }
 
   function initAuth() {
@@ -394,6 +414,8 @@
       }
     });
 
+    document.getElementById("auth-admin-link")?.addEventListener("click", closeAuthModal);
+
     signOutBtn?.addEventListener("click", async () => {
       await window.MoserDB.signOut();
       closeAuthModal();
@@ -407,6 +429,22 @@
         state.authUser = user;
         state.isAdmin = Boolean(isAdmin);
         if (error) state.syncError = error;
+
+        if (adminUnsub) {
+          adminUnsub();
+          adminUnsub = null;
+        }
+        if (state.isAdmin) {
+          adminUnsub = window.MoserDB.subscribeAdmins(
+            (list) => {
+              state.admins = list;
+              if (state.route === "admin") render();
+            },
+            () => {}
+          );
+        } else {
+          state.admins = [];
+        }
 
         syncAuthUI();
         render();
@@ -469,23 +507,51 @@
 
   function parseHash() {
     const raw = (window.location.hash || "#home").replace(/^#/, "");
-    if (raw === "recipe-new") {
-      return { route: "recipe-new", recipeId: null };
+    const [pathPart, queryPart] = raw.split("?");
+    const params = new URLSearchParams(queryPart || "");
+
+    if (pathPart === "recipe-new") {
+      return { route: "recipe-new", recipeId: null, frameworkId: null, frameworkRecipeId: null };
     }
-    if (raw.startsWith("recipe-edit/")) {
-      return { route: "recipe-edit", recipeId: decodeURIComponent(raw.slice("recipe-edit/".length)) };
+    if (pathPart.startsWith("recipe-edit/")) {
+      return {
+        route: "recipe-edit",
+        recipeId: decodeURIComponent(pathPart.slice("recipe-edit/".length)),
+        frameworkId: null,
+        frameworkRecipeId: null,
+      };
     }
-    if (raw.startsWith("recipe/")) {
-      return { route: "recipe", recipeId: decodeURIComponent(raw.slice("recipe/".length)) };
+    if (pathPart.startsWith("recipe/")) {
+      return {
+        route: "recipe",
+        recipeId: decodeURIComponent(pathPart.slice("recipe/".length)),
+        frameworkId: null,
+        frameworkRecipeId: null,
+      };
     }
-    const valid = ["home", "menu", "recipes", "pantry", "frameworks", "import"];
-    return { route: valid.includes(raw) ? raw : "home", recipeId: null };
+    if (pathPart.startsWith("framework/")) {
+      return {
+        route: "framework",
+        recipeId: null,
+        frameworkId: decodeURIComponent(pathPart.slice("framework/".length)),
+        frameworkRecipeId: params.get("recipe") || null,
+      };
+    }
+    const valid = ["home", "menu", "recipes", "pantry", "frameworks", "import", "admin"];
+    return {
+      route: valid.includes(pathPart) ? pathPart : "home",
+      recipeId: null,
+      frameworkId: null,
+      frameworkRecipeId: null,
+    };
   }
 
   function syncNavUI() {
     const activeSection =
       state.route === "recipe" || state.route === "recipe-new" || state.route === "recipe-edit"
         ? "recipes"
+        : state.route === "framework"
+        ? "frameworks"
         : state.route;
     document.querySelectorAll("[data-nav]").forEach((link) => {
       link.classList.toggle("is-active", link.dataset.nav === activeSection);
@@ -637,7 +703,11 @@
     const stage = document.getElementById("reader-stage");
     if (!stage) return;
 
-    const isWide = state.route === "menu" || state.route === "recipe" || state.route === "pantry";
+    const isWide =
+      state.route === "menu" ||
+      state.route === "recipe" ||
+      state.route === "pantry" ||
+      state.route === "framework";
     stage.classList.toggle("reader-stage--wide", isWide);
 
     const banner = renderStatusBanner();
@@ -655,26 +725,30 @@
         stage.innerHTML = banner + renderRecipeDetailView(state.recipeId);
         bindRecipeDetailEvents(stage);
         break;
-      case "recipe-new":
+      case "recipe-new": {
+        const prefill = state.importedDraftForEditor;
         stage.innerHTML =
           banner +
           window.MoserRecipeForm.renderRecipeForm({
-            recipe: null,
+            recipe: prefill,
             isEdit: false,
             canEdit: canEdit(),
           });
         window.MoserRecipeForm.bindRecipeForm(stage, {
-          recipe: null,
+          recipe: prefill,
           isEdit: false,
           masterTags: state.masterTags,
           onSaved: (saved) => {
+            state.importedDraftForEditor = null;
             window.location.hash = `#recipe/${encodeURIComponent(saved.id)}`;
           },
           onDeleted: () => {
+            state.importedDraftForEditor = null;
             window.location.hash = "#recipes";
           },
         });
         break;
+      }
       case "recipe-edit": {
         const existing = state.recipes.find((r) => r.id === state.recipeId) || null;
         stage.innerHTML =
@@ -698,15 +772,120 @@
         break;
       }
       case "pantry":
-        stage.innerHTML = banner + renderPantryView();
-        bindPantryEvents(stage);
+        stage.innerHTML =
+          banner +
+          window.MoserPantry.renderView({
+            items: state.pantry,
+            uiState: state.pantryUI,
+            canEdit: canEdit(),
+            isLive: isLive(),
+          });
+        window.MoserPantry.bindEvents(stage, {
+          items: state.pantry,
+          uiState: state.pantryUI,
+          canEdit: canEdit(),
+          onRerender: () => render(),
+          onSaveItem: async (item) => {
+            if (canEdit() && window.MoserDB) {
+              await window.MoserDB.savePantryItem(item);
+            } else {
+              const idx = state.pantry.findIndex((p) => String(p.id) === String(item.id));
+              if (idx >= 0) state.pantry[idx] = { ...state.pantry[idx], ...item };
+              else state.pantry.push({ ...item, id: item.id || `local-${Date.now()}` });
+              render();
+            }
+          },
+          onDeleteItem: async (id) => {
+            if (canEdit() && window.MoserDB) {
+              await window.MoserDB.deletePantryItem(id);
+            } else {
+              state.pantry = state.pantry.filter((p) => String(p.id) !== String(id));
+              render();
+            }
+          },
+          onImportItems: async (list) => {
+            await window.MoserDB.batchImportPantry(list);
+          },
+        });
         break;
       case "frameworks":
-        stage.innerHTML = banner + renderFrameworksView();
-        bindFrameworksEvents(stage);
+        stage.innerHTML = banner + window.MoserFrameworks.renderHub({ recipes: state.recipes });
         break;
+      case "framework": {
+        const onSavePresetToRecipe = async (rec, frameworkObj) => {
+          await window.MoserDB.saveRecipe({ ...rec, framework: frameworkObj });
+        };
+        if (state.frameworkId === "sourdough") {
+          stage.innerHTML =
+            banner +
+            window.MoserFrameworks.renderSourdoughView({
+              recipes: state.recipes,
+              linkedRecipeId: state.frameworkRecipeId,
+              canEdit: canEdit(),
+            });
+          window.MoserFrameworks.bindSourdoughEvents(stage, {
+            recipes: state.recipes,
+            linkedRecipeId: state.frameworkRecipeId,
+            canEdit: canEdit(),
+            onSavePresetToRecipe,
+          });
+        } else {
+          stage.innerHTML =
+            banner +
+            window.MoserFrameworks.renderChiliView({
+              recipes: state.recipes,
+              pantry: state.pantry,
+              linkedRecipeId: state.frameworkRecipeId,
+              canEdit: canEdit(),
+            });
+          window.MoserFrameworks.bindChiliEvents(stage, {
+            recipes: state.recipes,
+            linkedRecipeId: state.frameworkRecipeId,
+            canEdit: canEdit(),
+            onSavePresetToRecipe,
+          });
+        }
+        break;
+      }
       case "import":
-        stage.innerHTML = banner + renderImportView();
+        stage.innerHTML =
+          banner +
+          window.MoserImporter.renderView({
+            uiState: state.importerUI,
+            canEdit: canEdit(),
+          });
+        window.MoserImporter.bindEvents(stage, {
+          uiState: state.importerUI,
+          onRerender: () => render(),
+          onOpenInEditor: (draft) => {
+            state.importedDraftForEditor = draft;
+            window.location.hash = "#recipe-new";
+          },
+          onSaveDraft: async (draft) => window.MoserDB.saveRecipe(draft),
+        });
+        break;
+      case "admin":
+        stage.innerHTML =
+          banner +
+          window.MoserAdmin.renderView({
+            canEdit: canEdit(),
+            authUser: state.authUser,
+            recipes: state.recipes,
+            pantry: state.pantry,
+            masterTags: state.masterTags,
+            admins: state.admins,
+            weeklyPicks: state.weeklyPicks,
+          });
+        window.MoserAdmin.bindEvents(stage, {
+          masterTags: state.masterTags,
+          onResetMenu: async () => {
+            state.weeklyPicks.clear();
+            state.checkedGroceryKeys.clear();
+            state.showGroceryList = false;
+            saveWeeklyPicks();
+            render();
+          },
+        });
         break;
       default:
         stage.innerHTML = banner + renderHomeView();
@@ -774,20 +953,33 @@
             <a class="home-nav-link" href="#frameworks">
               <div>
                 <span class="home-nav-link__title">Frameworks</span>
-                <span class="home-nav-link__desc">Interactive calculators for sourdough, scalable chili, and more</span>
+                <span class="home-nav-link__desc">Sourdough Baker's Calculator &amp; Whole-Food Chili Batch Scaler</span>
               </div>
-              <span class="home-nav-link__right">Live demo →</span>
+              <span class="home-nav-link__right">2 calculators →</span>
             </a>
           </li>
           <li class="home-nav-item">
             <a class="home-nav-link" href="#import">
               <div>
-                <span class="home-nav-link__title">Photo Import</span>
-                <span class="home-nav-link__desc">Snap a recipe photo and convert it into our house format</span>
+                <span class="home-nav-link__title">Recipe Importer</span>
+                <span class="home-nav-link__desc">Import recipes from website URLs, pasted text, or JSON files</span>
               </div>
-              <span class="home-nav-link__right">Planned →</span>
+              <span class="home-nav-link__right">Open →</span>
             </a>
           </li>
+          ${
+            canEdit()
+              ? `<li class="home-nav-item">
+                   <a class="home-nav-link" href="#admin">
+                     <div>
+                       <span class="home-nav-link__title">Admin</span>
+                       <span class="home-nav-link__desc">Master tag manager, authorized editors, and JSON backup / restore</span>
+                     </div>
+                     <span class="home-nav-link__right">Manage →</span>
+                   </a>
+                 </li>`
+              : ""
+          }
         </ul>
       </section>
 
@@ -941,15 +1133,54 @@
     `;
   }
 
+  function findPantryMatch(ingredientLine) {
+    const low = String(ingredientLine || "").toLowerCase();
+    if (!low || !state.pantry.length) return null;
+
+    let best = null;
+    for (const item of state.pantry) {
+      const name = String(item.name || "").toLowerCase().trim();
+      if (name.length < 3) continue;
+      // Match whole phrase OR meaningful two-word stem (e.g. "chicken stock", "ground beef", "tomato sauce")
+      const cleanName = name.replace(/[,()]/g, " ").replace(/\s+/g, " ").trim();
+      const words = cleanName.split(" ").filter((w) => w.length >= 3 && !["dry", "mix", "raw", "fresh", "frozen"].includes(w));
+      const matched =
+        low.includes(cleanName) ||
+        (words.length >= 2 && words.every((w) => low.includes(w))) ||
+        (words.length === 1 && words[0].length >= 5 && low.includes(words[0]));
+
+      if (matched) {
+        if (!best || cleanName.length > best.name.length) best = item;
+      }
+    }
+    return best;
+  }
+
+  function renderPantryMatchBadge(match) {
+    if (!match) return "";
+    if (match.useSoon) {
+      return `<span class="pantry-match-badge pantry-match-badge--low">${escapeHtml(match.location)} · Use Soon</span>`;
+    }
+    if (match.status === "out" || Number(match.qty) === 0) {
+      return `<span class="pantry-match-badge pantry-match-badge--out">Out in ${escapeHtml(match.location)}</span>`;
+    }
+    const qtyLabel = Number(match.qty) > 0 ? ` (${match.qty}${match.unit ? ` ${match.unit}` : ""})` : "";
+    const cls = match.status === "low" ? "pantry-match-badge--low" : "pantry-match-badge--ok";
+    return `<span class="pantry-match-badge ${cls}">In ${escapeHtml(match.location)}${escapeHtml(qtyLabel)}</span>`;
+  }
+
   function renderWeeklyGroceryPanel(pickedRecipes) {
     return `
       <section class="grocery-panel" id="grocery-panel" aria-labelledby="grocery-heading">
         <div class="grocery-panel__head">
           <div>
-            <p class="section-label" style="margin-bottom: 0.25rem;">Generated From ${pickedRecipes.length} Picked Meal${pickedRecipes.length === 1 ? "" : "s"}</p>
+            <p class="section-label" style="margin-bottom: 0.25rem;">Generated From ${pickedRecipes.length} Picked Meal${pickedRecipes.length === 1 ? "" : "s"}${canEdit() ? " · Synced with Firebase" : ""}</p>
             <h2 id="grocery-heading" class="eink-card__title" style="margin:0;">Weekly Ingredient List</h2>
           </div>
-          <button type="button" class="btn btn--ghost" id="close-grocery">Close</button>
+          <div class="header-btn-group">
+            <button type="button" class="btn btn--sm" id="copy-grocery">Copy List</button>
+            <button type="button" class="btn btn--ghost btn--sm" id="close-grocery">Close</button>
+          </div>
         </div>
 
         ${pickedRecipes
@@ -962,11 +1193,12 @@
               ${items
                 .map((ing, i) => {
                   const key = `grocery:${r.id}:${i}`;
-                  const checked = state.checkedItems.has(key);
+                  const checked = state.checkedGroceryKeys.has(key);
+                  const match = findPantryMatch(ing);
                   return `
-                    <li class="check-list__item ${checked ? "is-checked" : ""}" data-check-key="${key}" role="checkbox" aria-checked="${checked}" tabindex="0">
+                    <li class="check-list__item ${checked ? "is-checked" : ""}" data-grocery-key="${key}" role="checkbox" aria-checked="${checked}" tabindex="0">
                       <span class="check-box" aria-hidden="true">✓</span>
-                      <span class="check-list__text">${escapeHtml(ing)}</span>
+                      <span class="check-list__text">${escapeHtml(ing)}${renderPantryMatchBadge(match)}</span>
                     </li>`;
                 })
                 .join("")}
@@ -1035,9 +1267,53 @@
 
     stage.querySelector("#clear-picks")?.addEventListener("click", () => {
       state.weeklyPicks.clear();
+      state.checkedGroceryKeys.clear();
       state.showGroceryList = false;
       saveWeeklyPicks();
       render();
+    });
+
+    stage.querySelector("#copy-grocery")?.addEventListener("click", async () => {
+      const picked = state.recipes.filter((r) => state.weeklyPicks.has(r.id));
+      const lines = [];
+      picked.forEach((r) => {
+        lines.push(`${r.title}:`);
+        getRecipeAllIngredients(r).forEach((ing, i) => {
+          const done = state.checkedGroceryKeys.has(`grocery:${r.id}:${i}`);
+          if (!done) lines.push(`- ${ing}`);
+        });
+        lines.push("");
+      });
+      try {
+        await navigator.clipboard.writeText(lines.join("\n").trim());
+        const b = stage.querySelector("#copy-grocery");
+        b.textContent = "Copied!";
+        setTimeout(() => (b.textContent = "Copy List"), 1800);
+      } catch {
+        alert(lines.join("\n"));
+      }
+    });
+
+    // Synced grocery check-offs
+    const toggleGroceryItem = (el) => {
+      const key = el.dataset.groceryKey;
+      if (!key) return;
+      if (state.checkedGroceryKeys.has(key)) state.checkedGroceryKeys.delete(key);
+      else state.checkedGroceryKeys.add(key);
+      const checked = state.checkedGroceryKeys.has(key);
+      el.classList.toggle("is-checked", checked);
+      el.setAttribute("aria-checked", String(checked));
+      saveWeeklyPicks();
+    };
+
+    stage.querySelectorAll("[data-grocery-key]").forEach((el) => {
+      el.addEventListener("click", () => toggleGroceryItem(el));
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          toggleGroceryItem(el);
+        }
+      });
     });
 
     bindCheckableItems(stage);
@@ -1238,6 +1514,11 @@
               : ""
           }
           ${
+            recipe.framework?.type
+              ? `<a class="btn btn--primary btn--sm" href="#framework/${encodeURIComponent(recipe.framework.type)}?recipe=${encodeURIComponent(recipe.id)}">Open in Calculator →</a>`
+              : ""
+          }
+          ${
             canEdit()
               ? `<a class="btn btn--sm" href="#recipe-edit/${encodeURIComponent(recipe.id)}">Edit</a>`
               : ""
@@ -1371,228 +1652,6 @@
   }
 
   /* ------------------------------------------------------------------------
-     Pantry & Freezer (#pantry)
-     ------------------------------------------------------------------------ */
-
-  function renderPantryView() {
-    const locations = ["All", "Pantry", "Freezer", "Fridge", "Spices"];
-    const items = state.pantry.filter(
-      (item) => state.pantryFilter === "All" || item.location === state.pantryFilter
-    );
-
-    const statusMeta = {
-      ok: { label: "In Stock", cls: "status-btn--ok" },
-      low: { label: "Running Low", cls: "status-btn--low" },
-      out: { label: "Out", cls: "status-btn--out" },
-    };
-
-    return `
-      <header class="page-head page-head--row">
-        <div>
-          <h1 class="page-title">Pantry &amp; Freezer</h1>
-          <p class="page-subtitle">Tap any status pill to cycle between In Stock, Running Low, and Out.</p>
-        </div>
-        <button type="button" class="btn btn--primary" id="mock-add-pantry">+ Add Item</button>
-      </header>
-
-      <div class="toolbar">
-        <div class="pill-bar" role="group" aria-label="Filter by storage location">
-          ${locations
-            .map(
-              (loc) => `
-            <button type="button" class="pill ${state.pantryFilter === loc ? "is-active" : ""}" data-loc="${loc}">
-              ${loc}
-            </button>`
-            )
-            .join("")}
-        </div>
-      </div>
-
-      <table class="ledger-table">
-        <thead>
-          <tr>
-            <th>Item</th>
-            <th>Location</th>
-            <th>On Hand</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${
-            items.length
-              ? items
-                  .map((item) => {
-                    const s = statusMeta[item.status] || statusMeta.ok;
-                    return `
-                      <tr>
-                        <td class="ledger-table__name">${escapeHtml(item.name)}</td>
-                        <td><span class="tag">${escapeHtml(item.location)}</span></td>
-                        <td class="ledger-table__qty">${escapeHtml(item.qty)}</td>
-                        <td>
-                          <button type="button" class="status-btn ${s.cls}" data-pantry-id="${escapeHtml(item.id)}" title="Click to cycle status">
-                            ${s.label}
-                          </button>
-                        </td>
-                      </tr>`;
-                  })
-                  .join("")
-              : `<tr><td colspan="4" class="empty-state">${
-                  isLive()
-                    ? "Connected to Firebase! Your pantry list is empty and ready for Phase 7."
-                    : "No items in this location."
-                }</td></tr>`
-          }
-        </tbody>
-      </table>
-    `;
-  }
-
-  function bindPantryEvents(stage) {
-    const order = ["ok", "low", "out"];
-
-    stage.querySelectorAll("[data-loc]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.pantryFilter = btn.dataset.loc;
-        render();
-      });
-    });
-
-    stage.querySelectorAll("[data-pantry-id]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = String(btn.dataset.pantryId);
-        const item = state.pantry.find((p) => String(p.id) === id);
-        if (!item) return;
-        if (isLive() && !canEdit()) {
-          openAuthModal();
-          return;
-        }
-        item.status = order[(order.indexOf(item.status) + 1) % order.length];
-        if (canEdit() && window.MoserDB) {
-          window.MoserDB.savePantryItem(item).catch((err) => {
-            state.syncError = err?.message || "Could not update pantry item.";
-            render();
-          });
-        }
-        render();
-      });
-    });
-
-    stage.querySelector("#mock-add-pantry")?.addEventListener("click", () => {
-      alert("Adding & saving pantry items will connect to Firebase in Phase 7.");
-    });
-  }
-
-  /* ------------------------------------------------------------------------
-     Interactive Frameworks (#frameworks)
-     ------------------------------------------------------------------------ */
-
-  function formatAmount(val, unit) {
-    const rounded = Math.round(val * 4) / 4;
-    const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/\.?0+$/, "");
-    return `${text} ${unit}`;
-  }
-
-  function renderFrameworksView() {
-    const lbs = state.chiliMeatLbs;
-    const ratio = lbs / 2.0;
-
-    return `
-      <header class="page-head">
-        <h1 class="page-title">Frameworks</h1>
-        <p class="page-subtitle">Interactive ratio-driven tools for food you make by feel and math rather than fixed recipes.</p>
-      </header>
-
-      <div class="card-grid">
-        <article class="eink-card eink-card--accent">
-          <span class="eink-card__meta">Planned · Phase 8</span>
-          <h2 class="eink-card__title">Sourdough Calculator</h2>
-          <p class="eink-card__body">Baker's percentages, hydration scaling, levain build, and fermentation timeline.</p>
-        </article>
-        <article class="eink-card eink-card--accent">
-          <span class="eink-card__meta">Live Preview Below</span>
-          <h2 class="eink-card__title">Scalable House Chili</h2>
-          <p class="eink-card__body">Dial in whatever weight of meat you pulled from the freezer to scale beans, tomatoes, broth, and spices.</p>
-        </article>
-      </div>
-
-      <section class="framework-preview" aria-labelledby="chili-preview-heading">
-        <p class="section-label">Interactive Preview</p>
-        <h2 id="chili-preview-heading" class="eink-card__title">House Chili Scaler (Demo)</h2>
-        <p class="eink-card__body">Drag the slider to test how interactive controls feel in the e-reader theme.</p>
-
-        <div class="slider-row">
-          <label for="chili-meat-slider">Meat available (ground beef / chuck):</label>
-          <span class="slider-row__value" id="chili-meat-readout">${lbs.toFixed(2).replace(/\.00$/, "")} lb</span>
-          <input
-            type="range"
-            id="chili-meat-slider"
-            class="range-input"
-            min="0.5"
-            max="5"
-            step="0.25"
-            value="${lbs}"
-          />
-        </div>
-
-        <ul class="ratio-grid" id="chili-ratios">
-          ${renderChiliRatios(ratio)}
-        </ul>
-      </section>
-    `;
-  }
-
-  function renderChiliRatios(ratio) {
-    return `
-      <li><span>Yellow Onion (diced)</span><strong>${formatAmount(1.5 * ratio, "medium")}</strong></li>
-      <li><span>Garlic Cloves</span><strong>${formatAmount(4 * ratio, "cloves")}</strong></li>
-      <li><span>Crushed Tomatoes</span><strong>${formatAmount(28 * ratio, "oz")}</strong></li>
-      <li><span>Beans (drained)</span><strong>${formatAmount(2 * ratio, "cans")}</strong></li>
-      <li><span>Broth / Stock</span><strong>${formatAmount(1.5 * ratio, "cups")}</strong></li>
-      <li><span>Chili Powder</span><strong>${formatAmount(3 * ratio, "tbsp")}</strong></li>
-      <li><span>Ground Cumin</span><strong>${formatAmount(1.5 * ratio, "tbsp")}</strong></li>
-      <li><span>Smoked Paprika</span><strong>${formatAmount(1 * ratio, "tsp")}</strong></li>
-    `;
-  }
-
-  function bindFrameworksEvents(stage) {
-    const slider = stage.querySelector("#chili-meat-slider");
-    const readout = stage.querySelector("#chili-meat-readout");
-    const ratiosList = stage.querySelector("#chili-ratios");
-    if (!slider || !readout || !ratiosList) return;
-
-    slider.addEventListener("input", () => {
-      state.chiliMeatLbs = parseFloat(slider.value);
-      readout.textContent = `${state.chiliMeatLbs.toFixed(2).replace(/\.00$/, "")} lb`;
-      ratiosList.innerHTML = renderChiliRatios(state.chiliMeatLbs / 2.0);
-    });
-  }
-
-  /* ------------------------------------------------------------------------
-     Photo Import (#import)
-     ------------------------------------------------------------------------ */
-
-  function renderImportView() {
-    return `
-      <header class="page-head">
-        <h1 class="page-title">Photo Import</h1>
-        <p class="page-subtitle">Snap a cookbook page, clipping, or handwritten card to convert it into our house recipe format.</p>
-      </header>
-
-      <div class="drop-frame">
-        <svg class="drop-frame__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-          <circle cx="12" cy="13" r="4"/>
-        </svg>
-        <h2 class="drop-frame__title">Drop a recipe photo or open your camera</h2>
-        <p class="drop-frame__hint">
-          Once we finalize our recipe format (Phase 3) and connect Firebase (Phase 4), uploading a photo here will extract ingredients, steps, and notes into an editable preview before saving.
-        </p>
-        <button type="button" class="btn btn--primary" disabled aria-disabled="true">Coming in Phase 9</button>
-      </div>
-    `;
-  }
-
-  /* ------------------------------------------------------------------------
      Bootstrap
      ------------------------------------------------------------------------ */
 
@@ -1603,6 +1662,8 @@
     }
     state.route = parsed.route;
     state.recipeId = parsed.recipeId;
+    state.frameworkId = parsed.frameworkId;
+    state.frameworkRecipeId = parsed.frameworkRecipeId;
     render();
     window.scrollTo(0, 0);
   }

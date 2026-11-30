@@ -216,9 +216,9 @@
           </label>
         </div>
 
-        <!-- Optional Metadata -->
-        <details class="form-details" ${hasMeta ? "open" : ""}>
-          <summary>Optional Details (Prep / Cook Time, Yield, Source)</summary>
+        <!-- Optional Metadata & Linked Framework -->
+        <details class="form-details" ${hasMeta || r.framework?.type ? "open" : ""}>
+          <summary>Optional Details (Time, Yield, Source, Linked Framework)</summary>
           <div class="form-grid-3">
             <label class="field-label">
               <span>Prep Time</span>
@@ -233,14 +233,22 @@
               <input type="text" id="rf-yield" class="field-input" value="${escapeHtml(meta.yield)}" placeholder="e.g. 4 servings" />
             </label>
           </div>
-          <div class="form-grid-2" style="margin-top:0.75rem;">
+          <div class="form-grid-3" style="margin-top:0.75rem;">
             <label class="field-label">
               <span>Source Name</span>
-              <input type="text" id="rf-source-name" class="field-input" value="${escapeHtml(meta.sourceName)}" placeholder="e.g. Grandma Moser / Blog Name" />
+              <input type="text" id="rf-source-name" class="field-input" value="${escapeHtml(meta.sourceName)}" placeholder="e.g. Grandma Moser / Blog" />
             </label>
             <label class="field-label">
               <span>Source URL</span>
               <input type="url" id="rf-source-url" class="field-input" value="${escapeHtml(meta.sourceUrl)}" placeholder="https://…" />
+            </label>
+            <label class="field-label">
+              <span>Linked Framework</span>
+              <select id="rf-framework-type" class="field-input">
+                <option value="">None</option>
+                <option value="sourdough" ${r.framework?.type === "sourdough" ? "selected" : ""}>Sourdough Baker's Calculator</option>
+                <option value="chili" ${r.framework?.type === "chili" ? "selected" : ""}>Whole-Food Chili Batch Scaler</option>
+              </select>
             </label>
           </div>
         </details>
@@ -522,6 +530,14 @@
         }))
         .filter((g) => g.steps.length > 0 || g.label);
 
+      const fwType = stage.querySelector("#rf-framework-type")?.value || "";
+      const framework = fwType
+        ? {
+            type: fwType,
+            params: recipe?.framework?.type === fwType ? recipe.framework.params || {} : {},
+          }
+        : null;
+
       const payload = {
         id: isEdit && recipe?.id ? recipe.id : window.MoserDB.slugify(title),
         title,
@@ -529,6 +545,7 @@
         tags: selectedTags,
         showOnMenu: stage.querySelector("#rf-show-menu").checked,
         imageUrl: imageUrlInput.value.trim(),
+        framework,
         meta: {
           prepTime: stage.querySelector("#rf-prep").value.trim(),
           cookTime: stage.querySelector("#rf-cook").value.trim(),

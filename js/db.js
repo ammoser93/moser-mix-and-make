@@ -37,7 +37,7 @@
       auth = window.firebase.auth();
       db = window.firebase.firestore();
 
-      // Enable offline persistence where supported (fails harmlessly in private/multi-tab modes)
+      // Enable offline persistence where supported
       db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
 
       ready = true;
@@ -107,7 +107,6 @@
     try {
       return await auth.signInWithPopup(provider);
     } catch (err) {
-      // Fallback for iOS standalone PWA or popup-blocked browsers
       if (
         err?.code === "auth/popup-blocked" ||
         err?.code === "auth/operation-not-supported-in-this-environment"
@@ -138,6 +137,10 @@
       showOnMenu: raw.showOnMenu !== false,
       illustration: raw.illustration || "",
       imageUrl: raw.imageUrl || "",
+      framework:
+        raw.framework && typeof raw.framework === "object" && raw.framework.type
+          ? { type: String(raw.framework.type), params: raw.framework.params || {} }
+          : null,
       meta: {
         prepTime: raw.meta?.prepTime || "",
         cookTime: raw.meta?.cookTime || "",
@@ -180,6 +183,10 @@
       tags,
       showOnMenu: Boolean(recipe.showOnMenu),
       imageUrl: String(recipe.imageUrl || "").trim(),
+      framework:
+        recipe.framework && recipe.framework.type
+          ? { type: String(recipe.framework.type), params: recipe.framework.params || {} }
+          : null,
       meta: {
         prepTime: String(recipe.meta?.prepTime || "").trim(),
         cookTime: String(recipe.meta?.cookTime || "").trim(),
@@ -308,6 +315,33 @@
     return snap.size;
   }
 
+  async function deleteTag(tagName, removeFromRecipes = true) {
+    if (!init()) throw new Error("Firebase not initialized.");
+    const target = String(tagName || "").trim();
+    if (!target) return 0;
+
+    const now = nowIso();
+    const batch = db.batch();
+    let count = 0;
+
+    if (removeFromRecipes) {
+      const snap = await db.collection("recipes").where("tags", "array-contains", target).get();
+      count = snap.size;
+      snap.docs.forEach((doc) => {
+        const curr = Array.isArray(doc.data()?.tags) ? doc.data().tags : [];
+        batch.update(doc.ref, { tags: curr.filter((t) => t !== target), updatedAt: now });
+      });
+    }
+
+    const tagsRef = db.collection("settings").doc("tags");
+    const tagsSnap = await tagsRef.get();
+    const master = tagsSnap.exists && Array.isArray(tagsSnap.data()?.items) ? tagsSnap.data().items : DEFAULT_TAGS;
+    batch.set(tagsRef, { items: master.filter((t) => t !== target), updatedAt: now }, { merge: true });
+
+    await batch.commit();
+    return count;
+  }
+
   /* ------------------------------------------------------------------------
      Weekly Menu (weeklyMenu/current)
      ------------------------------------------------------------------------ */
@@ -341,6 +375,27 @@
      Pantry & Freezer (pantry/{itemId})
      ------------------------------------------------------------------------ */
 
+  function normalizePantryItem(docId, data) {
+    const raw = data || {};
+    const numQty = typeof raw.qty === "number" && Number.isFinite(raw.qty)
+      ? raw.qty
+      : Number.isFinite(parseFloat(raw.qty))
+      ? parseFloat(raw.qty)
+      : 0;
+    return {
+      id: docId || raw.id || slugify(raw.name),
+      name: String(raw.name || "").trim(),
+      location: String(raw.location || "Pantry").trim(),
+      qty: numQty,
+      unit: String(raw.unit || "").trim(),
+      status: ["ok", "low", "out"].includes(raw.status) ? raw.status : numQty > 0 ? "ok" : "out",
+      useSoon: Boolean(raw.useSoon),
+      toMake: Boolean(raw.toMake),
+      notes: String(raw.notes || "").trim(),
+      updatedAt: raw.updatedAt || "",
+    };
+  }
+
   function subscribePantry(onData, onError) {
     if (!init()) return () => {};
     return db
@@ -348,7 +403,7 @@
       .orderBy("name")
       .onSnapshot(
         (snap) => {
-          const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          const items = snap.docs.map((d) => normalizePantryItem(d.id, d.data()));
           onData(items);
         },
         (err) => onError && onError(err)
@@ -357,12 +412,17 @@
 
   async function savePantryItem(item) {
     if (!init()) throw new Error("Firebase not initialized.");
-    const id = item.id ? String(item.id) : slugify(item.name);
+    const id = item.id ? slugify(item.id) : slugify(`${item.location || "pantry"}-${item.name}`);
+    const normalized = normalizePantryItem(id, item);
     const payload = {
-      name: String(item.name || "").trim(),
-      location: String(item.location || "Pantry").trim(),
-      qty: String(item.qty || "").trim(),
-      status: ["ok", "low", "out"].includes(item.status) ? item.status : "ok",
+      name: normalized.name,
+      location: normalized.location,
+      qty: normalized.qty,
+      unit: normalized.unit,
+      status: normalized.status,
+      useSoon: normalized.useSoon,
+      toMake: normalized.toMake,
+      notes: normalized.notes,
       updatedAt: nowIso(),
     };
     await db.collection("pantry").doc(id).set(payload, { merge: true });
@@ -374,8 +434,38 @@
     await db.collection("pantry").doc(String(id)).delete();
   }
 
+  async function batchImportPantry(items) {
+    if (!init()) throw new Error("Firebase not initialized.");
+    const now = nowIso();
+    const CHUNK = 400;
+    for (let i = 0; i < items.length; i += CHUNK) {
+      const slice = items.slice(i, i + CHUNK);
+      const batch = db.batch();
+      for (const raw of slice) {
+        const id = raw.id ? slugify(raw.id) : slugify(`${raw.location || "pantry"}-${raw.name}`);
+        const norm = normalizePantryItem(id, raw);
+        batch.set(
+          db.collection("pantry").doc(id),
+          {
+            name: norm.name,
+            location: norm.location,
+            qty: norm.qty,
+            unit: norm.unit,
+            status: norm.status,
+            useSoon: norm.useSoon,
+            toMake: norm.toMake,
+            notes: norm.notes,
+            updatedAt: now,
+          },
+          { merge: true }
+        );
+      }
+      await batch.commit();
+    }
+  }
+
   /* ------------------------------------------------------------------------
-     Admin Editors (admins/{email}) & Full JSON Backup Export
+     Admin Editors (admins/{email}) & Full JSON Backup / Restore
      ------------------------------------------------------------------------ */
 
   function subscribeAdmins(onData, onError) {
@@ -407,12 +497,49 @@
     ]);
 
     return {
+      schemaVersion: 1,
+      app: "moser-mix-and-make",
       exportedAt: nowIso(),
-      recipes: recipesSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-      pantry: pantrySnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      recipes: recipesSnap.docs.map((d) => normalizeRecipe(d.id, d.data())),
+      pantry: pantrySnap.docs.map((d) => normalizePantryItem(d.id, d.data())),
       settings: { tags: tagsSnap.exists ? tagsSnap.data() : { items: DEFAULT_TAGS } },
-      weeklyMenu: menuSnap.exists ? menuSnap.data() : { recipeIds: [] },
+      weeklyMenu: menuSnap.exists ? menuSnap.data() : { recipeIds: [], checkedGroceryKeys: [] },
     };
+  }
+
+  async function restoreBackup(bundle) {
+    if (!init()) throw new Error("Firebase not initialized.");
+    if (!bundle || typeof bundle !== "object") throw new Error("Invalid backup JSON.");
+
+    const counts = { recipes: 0, pantry: 0, tags: 0, weeklyMenu: false };
+
+    if (Array.isArray(bundle.recipes) && bundle.recipes.length) {
+      await batchImportRecipes(bundle.recipes);
+      counts.recipes = bundle.recipes.length;
+    }
+
+    if (Array.isArray(bundle.pantry) && bundle.pantry.length) {
+      await batchImportPantry(bundle.pantry);
+      counts.pantry = bundle.pantry.length;
+    }
+
+    const tagItems = bundle.settings?.tags?.items;
+    if (Array.isArray(tagItems) && tagItems.length) {
+      await saveMasterTags(tagItems);
+      counts.tags = tagItems.length;
+    }
+
+    if (bundle.weeklyMenu && Array.isArray(bundle.weeklyMenu.recipeIds)) {
+      await saveWeeklyMenu({
+        recipeIds: bundle.weeklyMenu.recipeIds,
+        checkedGroceryKeys: Array.isArray(bundle.weeklyMenu.checkedGroceryKeys)
+          ? bundle.weeklyMenu.checkedGroceryKeys
+          : [],
+      });
+      counts.weeklyMenu = true;
+    }
+
+    return counts;
   }
 
   window.MoserDB = {
@@ -429,14 +556,17 @@
     subscribeMasterTags,
     saveMasterTags,
     renameTag,
+    deleteTag,
     subscribeWeeklyMenu,
     saveWeeklyMenu,
     subscribePantry,
     savePantryItem,
     deletePantryItem,
+    batchImportPantry,
     subscribeAdmins,
     saveAdmin,
     removeAdmin,
     exportAllData,
+    restoreBackup,
   };
 })();

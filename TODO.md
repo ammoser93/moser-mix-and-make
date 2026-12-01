@@ -68,3 +68,6 @@
 ## Feature 12: Polish & Household Deployment
 - [x] **PWA installability** — `manifest.webmanifest`, PNG icons, service worker (`sw.js`), mobile safe-area insets, dynamic status-bar color, live GitHub Pages deploy timestamp in footer
 - [x] **Tested on both phones** *(additional tablet/device testing ongoing as you use it)*
+
+## Feature 13: Follow Up
+- [] After the majority of recipes are in, need to create icons for the pictures on the menu

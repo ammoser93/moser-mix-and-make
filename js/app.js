@@ -1133,24 +1133,46 @@
     `;
   }
 
+  function stemFoodWord(word) {
+    let w = String(word || "").toLowerCase();
+    if (w.length <= 3) return w;
+    if (w.endsWith("ies") && w.length > 4) return `${w.slice(0, -3)}y`;
+    if (/(?:ch|sh|x|z|o)es$/.test(w) && w.length > 4) return w.slice(0, -2);
+    if (w.endsWith("s") && !/(?:ss|us|is)$/.test(w)) return w.slice(0, -1);
+    return w;
+  }
+
+  function tokenizeFoodWords(text) {
+    const STOP = new Set(["dry", "mix", "raw", "fresh", "frozen", "and", "the", "for", "with"]);
+    return String(text || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length >= 2 && !STOP.has(w))
+      .map(stemFoodWord);
+  }
+
   function findPantryMatch(ingredientLine) {
-    const low = String(ingredientLine || "").toLowerCase();
-    if (!low || !state.pantry.length) return null;
+    const ingWords = new Set(tokenizeFoodWords(ingredientLine));
+    if (!ingWords.size || !state.pantry.length) return null;
 
     let best = null;
-    for (const item of state.pantry) {
-      const name = String(item.name || "").toLowerCase().trim();
-      if (name.length < 3) continue;
-      // Match whole phrase OR meaningful two-word stem (e.g. "chicken stock", "ground beef", "tomato sauce")
-      const cleanName = name.replace(/[,()]/g, " ").replace(/\s+/g, " ").trim();
-      const words = cleanName.split(" ").filter((w) => w.length >= 3 && !["dry", "mix", "raw", "fresh", "frozen"].includes(w));
-      const matched =
-        low.includes(cleanName) ||
-        (words.length >= 2 && words.every((w) => low.includes(w))) ||
-        (words.length === 1 && words[0].length >= 5 && low.includes(words[0]));
+    let bestScore = 0;
 
-      if (matched) {
-        if (!best || cleanName.length > best.name.length) best = item;
+    for (const item of state.pantry) {
+      const itemWords = tokenizeFoodWords(item.name);
+      if (!itemWords.length) continue;
+
+      const allPresent = itemWords.every((w) => ingWords.has(w));
+      if (!allPresent) continue;
+
+      // Prefer more specific multi-word matches, then longer names, then in-stock over out
+      const stockBonus = item.status === "out" || Number(item.qty) === 0 ? 0 : 0.5;
+      const score = itemWords.length * 100 + itemWords.join("").length + stockBonus;
+
+      if (score > bestScore) {
+        bestScore = score;
+        best = item;
       }
     }
     return best;

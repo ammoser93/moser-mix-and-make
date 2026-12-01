@@ -24,7 +24,7 @@
     pantry: (window.MOSER_SAMPLE_DATA?.pantry || []).map((item) => ({ ...item })),
     admins: [],
     pantryUI: { search: "", location: "All", flag: "all", showForm: false, editingId: null },
-    importerUI: { tab: "url", url: "", rawText: "", draftRecipe: null, error: "" },
+    importerUI: { tab: "text", rawText: "", draftRecipe: null, draftBatch: null, error: "" },
     importedDraftForEditor: null,
     prefs: loadPrefs(),
     authUser: null,
@@ -543,6 +543,7 @@
       recipeId: null,
       frameworkId: null,
       frameworkRecipeId: null,
+      importData: pathPart === "import" ? params.get("data") : null,
     };
   }
 
@@ -883,6 +884,7 @@
             window.location.hash = "#recipe-new";
           },
           onSaveDraft: async (draft) => window.MoserDB.saveRecipe(draft),
+          onBatchImport: async (list) => window.MoserDB.batchImportRecipes(list),
         });
         break;
       case "admin":
@@ -983,7 +985,7 @@
             <a class="home-nav-link" href="#import">
               <div>
                 <span class="home-nav-link__title">Recipe Importer</span>
-                <span class="home-nav-link__desc">Import recipes from website URLs, pasted text, or JSON files</span>
+                <span class="home-nav-link__desc">Import recipes from pasted text or JSON files</span>
               </div>
               <span class="home-nav-link__right">Open →</span>
             </a>
@@ -1437,13 +1439,7 @@
         </div>
         ${
           canEdit()
-            ? `<div class="header-btn-group">
-                 <label class="btn" style="cursor:pointer;" title="Bulk import recipes from a JSON file">
-                   Import JSON
-                   <input type="file" id="recipes-json-import" accept=".json,application/json" hidden />
-                 </label>
-                 <a class="btn btn--primary" href="#recipe-new">+ Add Recipe</a>
-               </div>`
+            ? `<a class="btn btn--primary" href="#recipe-new">+ Add Recipe</a>`
             : ""
         }
       </header>
@@ -1506,19 +1502,6 @@
         state.recipeCategory = btn.dataset.cat;
         render();
       });
-    });
-
-    stage.querySelector("#recipes-json-import")?.addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      try {
-        const count = await window.MoserRecipeForm.handleJsonImportFile(file);
-        alert(`Imported ${count} recipes into Firebase!`);
-      } catch (err) {
-        alert(err?.message || "Failed to import JSON file.");
-      } finally {
-        e.target.value = "";
-      }
     });
   }
 
@@ -1710,6 +1693,20 @@
     state.recipeId = parsed.recipeId;
     state.frameworkId = parsed.frameworkId;
     state.frameworkRecipeId = parsed.frameworkRecipeId;
+
+    if (parsed.route === "import" && parsed.importData && window.MoserImporter?.decodeBookmarkletPayload) {
+      try {
+        state.importerUI.draftRecipe = window.MoserImporter.decodeBookmarkletPayload(parsed.importData);
+        state.importerUI.draftBatch = null;
+        state.importerUI.error = "";
+      } catch (err) {
+        state.importerUI.error = err?.message || "Could not read recipe data sent from bookmarklet.";
+      }
+      if (window.history?.replaceState) {
+        window.history.replaceState(null, "", "#import");
+      }
+    }
+
     render();
     window.scrollTo(0, 0);
   }

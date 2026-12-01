@@ -1,7 +1,7 @@
 /* ==========================================================================
-   Moser Mix & Make — Feature 9: No-AI Recipe Importer (URL, Text, JSON)
-   Extracts Schema.org JSON-LD recipes from blog URLs (no AI needed), parses
-   pasted plain-text recipes, and handles single/batch JSON recipe imports.
+   Moser Mix & Make — Feature 9: No-AI Recipe Importer (Text & JSON)
+   Parses pasted plain-text recipes and handles single/batch JSON recipe
+   imports with live preview before editing or saving.
    ========================================================================== */
 
 (function () {
@@ -50,46 +50,20 @@
     return null;
   }
 
-  function parseHtmlForRecipe(html, sourceUrl) {
-    const doc = new DOMParser().parseFromString(html, "text/html");
-    let rec = null;
+  /* ------------------------------------------------------------------------
+     Recipe JSON Normalizer
+     Supports Moser Mix & Make recipe JSON ({ recipes: [...] } / [...] / {...})
+     and standard Schema.org Recipe JSON-LD objects.
+     ------------------------------------------------------------------------ */
 
-    for (const script of doc.querySelectorAll('script[type="application/ld+json"]')) {
-      try {
-        const parsed = JSON.parse(script.textContent || "");
-        rec = findRecipeNode(parsed);
-        if (rec) break;
-      } catch {
-        /* try next JSON-LD block */
-      }
-    }
-
-    if (!rec) {
-      throw new Error(
-        "No structured recipe data (Schema.org JSON-LD) found on that page. Try copying the recipe text and using the 'Paste Text' tab!"
-      );
-    }
-
-    // Try WPRM grouped ingredients first for richer grouping
+  function convertSchemaOrgRecipe(rec, sourceUrl = "") {
     const ingredientGroups = [];
-    const wprmGroups = doc.querySelectorAll(".wprm-recipe-ingredient-group");
-    if (wprmGroups.length) {
-      wprmGroups.forEach((grp) => {
-        const label = decodeEntities(grp.querySelector("h4, .wprm-recipe-group-name")?.textContent || "").replace(/:$/, "");
-        const items = [...grp.querySelectorAll(".wprm-recipe-ingredient")]
-          .map((li) => decodeEntities(li.textContent).replace(/^[▢☐□]\s*/, "").trim())
-          .filter(Boolean);
-        if (items.length) ingredientGroups.push({ label, items });
-      });
-    }
-    if (!ingredientGroups.length && Array.isArray(rec.recipeIngredient)) {
+    if (Array.isArray(rec.recipeIngredient)) {
       ingredientGroups.push({
         label: "",
         items: rec.recipeIngredient.map((x) => decodeEntities(x)).filter(Boolean),
       });
     }
-
-    // Instructions (supports HowToSection groups)
     const instructionGroups = [];
     const rawInst = Array.isArray(rec.recipeInstructions)
       ? rec.recipeInstructions
@@ -112,42 +86,21 @@
         instructionGroups[instructionGroups.length - 1].steps.push({ text });
       }
     }
-
     const title = decodeEntities(rec.name) || "Imported Recipe";
-    const imageVal = Array.isArray(rec.image)
-      ? typeof rec.image[0] === "string"
-        ? rec.image[0]
-        : rec.image[0]?.url || ""
-      : typeof rec.image === "object"
-      ? rec.image?.url || ""
-      : rec.image || "";
     const yieldVal = Array.isArray(rec.recipeYield) ? rec.recipeYield[0] : rec.recipeYield || "";
-    const authorName = Array.isArray(rec.author)
-      ? rec.author[0]?.name || ""
-      : typeof rec.author === "object"
-      ? rec.author?.name || ""
-      : rec.author || "";
-
-    let hostName = "";
-    try {
-      hostName = new URL(sourceUrl).hostname.replace(/^www\./, "");
-    } catch {
-      /* ignore */
-    }
-
     return {
       id: window.MoserDB.slugify(title),
       title,
       subtitle: decodeEntities(rec.description).slice(0, 180),
       tags: [],
       showOnMenu: true,
-      imageUrl: imageVal,
+      imageUrl: "",
       framework: null,
       meta: {
         prepTime: isoDuration(rec.prepTime),
         cookTime: isoDuration(rec.cookTime),
         yield: decodeEntities(yieldVal),
-        sourceName: decodeEntities(authorName) || hostName,
+        sourceName: "",
         sourceUrl,
       },
       ingredientGroups,
@@ -156,35 +109,53 @@
     };
   }
 
-  async function fetchRecipeFromUrl(url) {
-    const cleanUrl = String(url || "").trim();
-    if (!/^https?:\/\//i.test(cleanUrl)) {
-      throw new Error("Please enter a full URL starting with https://");
+  function normalizeImportedRecipe(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const schemaNode = findRecipeNode(raw);
+    if (schemaNode) return convertSchemaOrgRecipe(schemaNode);
+
+    const title = String(raw.title || "").trim();
+    if (!title) return null;
+
+    return {
+      ...raw,
+      id: raw.id ? window.MoserDB.slugify(raw.id) : window.MoserDB.slugify(title),
+      title,
+      subtitle: String(raw.subtitle || "").trim(),
+      tags: Array.isArray(raw.tags) ? raw.tags : [],
+      showOnMenu: raw.showOnMenu !== false,
+      imageUrl: String(raw.imageUrl || "").trim(),
+      framework: raw.framework && raw.framework.type ? raw.framework : null,
+      meta: {
+        prepTime: String(raw.meta?.prepTime || "").trim(),
+        cookTime: String(raw.meta?.cookTime || "").trim(),
+        yield: String(raw.meta?.yield || "").trim(),
+        sourceName: String(raw.meta?.sourceName || "").trim(),
+        sourceUrl: String(raw.meta?.sourceUrl || "").trim(),
+      },
+      ingredientGroups: Array.isArray(raw.ingredientGroups) ? raw.ingredientGroups : [],
+      instructionGroups: Array.isArray(raw.instructionGroups) ? raw.instructionGroups : [],
+      notes: String(raw.notes || "").trim(),
+    };
+  }
+
+  function parseJsonPayload(parsed) {
+    if (!parsed || typeof parsed !== "object") {
+      throw new Error("JSON must be a recipe object, an array of recipes, or a { recipes: [...] } bundle.");
     }
+    const rawList = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed.recipes)
+      ? parsed.recipes
+      : [parsed];
 
-    // Try lightweight read-only CORS proxies so a static GitHub Pages app can fetch recipe blogs
-    const endpoints = [
-      `https://api.allorigins.win/raw?url=${encodeURIComponent(cleanUrl)}`,
-      `https://corsproxy.io/?url=${encodeURIComponent(cleanUrl)}`,
-    ];
-
-    let lastErr = null;
-    for (const ep of endpoints) {
-      try {
-        const res = await fetch(ep);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const html = await res.text();
-        if (html && html.length > 500) {
-          return parseHtmlForRecipe(html, cleanUrl);
-        }
-      } catch (err) {
-        lastErr = err;
-      }
+    const normalized = rawList.map(normalizeImportedRecipe).filter(Boolean);
+    if (!normalized.length) {
+      throw new Error(
+        "No valid recipes found in that JSON. Expected Moser Mix & Make recipe JSON (with a 'title' field) or Schema.org Recipe JSON."
+      );
     }
-
-    throw new Error(
-      `That site blocked direct browser fetching (${lastErr?.message || "CORS"}). Copy the recipe text from the site and drop it into the 'Paste Text' tab instead!`
-    );
+    return normalized;
   }
 
   /* ------------------------------------------------------------------------
@@ -281,17 +252,96 @@
   }
 
   /* ------------------------------------------------------------------------
+     Browser Bookmarklet ("Send to Mix & Make")
+     Runs inside the recipe blog's own tab — 100% bypasses CORS & Cloudflare.
+     ------------------------------------------------------------------------ */
+
+  const LIVE_APP_URL = "https://ammoser93.github.io/moser-mix-and-make/";
+
+  function getCurrentBaseUrl() {
+    if (typeof window === "undefined" || !window.location) return LIVE_APP_URL;
+    const { origin, pathname } = window.location;
+    if (!origin || origin === "null") return LIVE_APP_URL;
+    return origin + pathname.replace(/index\.html$/i, "");
+  }
+
+  function isLocalHost() {
+    if (typeof window === "undefined" || !window.location) return false;
+    return /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname || "");
+  }
+
+  function buildBookmarkletHref(baseUrl) {
+    const cleanBase = String(baseUrl || getCurrentBaseUrl()).replace(/#.*$/, "");
+    // Self-contained ES5 snippet that extracts Schema.org Recipe JSON-LD (plus WPRM groups)
+    // directly inside the open recipe tab and opens #import?data=<url-safe-base64>.
+    const code = `(function(){var B=${JSON.stringify(cleanBase)};function D(s){var t=document.createElement("textarea");t.innerHTML=String(s||"").replace(/<[^>]+>/g," ");return t.value.replace(/\\s+/g," ").trim();}function F(o){if(!o||typeof o!=="object")return null;if(Array.isArray(o)){for(var i=0;i<o.length;i++){var h=F(o[i]);if(h)return h;}return null;}var tp=o["@type"];if(tp==="Recipe"||(Array.isArray(tp)&&tp.indexOf("Recipe")>=0))return o;return o["@graph"]?F(o["@graph"]):null;}var R=null,S=document.querySelectorAll('script[type="application/ld+json"]');for(var i=0;i<S.length;i++){try{R=F(JSON.parse(S[i].textContent||""));if(R)break;}catch(e){}}if(!R){alert("No structured recipe found on this page. Copy the recipe text and paste it into Moser Mix & Make instead!");return;}var ig=[],W=document.querySelectorAll(".wprm-recipe-ingredient-group");if(W.length){W.forEach(function(g){var l=D((g.querySelector("h4,.wprm-recipe-group-name")||{}).textContent||"").replace(/:$/,""),a=[];g.querySelectorAll(".wprm-recipe-ingredient").forEach(function(li){var tx=D(li.textContent).replace(/^[\\u25A2\\u2610\\u25A1]\\s*/,"").trim();if(tx)a.push(tx);});if(a.length)ig.push([l,a]);});}if(!ig.length&&Array.isArray(R.recipeIngredient)){ig.push(["",R.recipeIngredient.map(D).filter(Boolean)]);}var st=[],I=Array.isArray(R.recipeInstructions)?R.recipeInstructions:R.recipeInstructions?[R.recipeInstructions]:[];I.forEach(function(x){if(x&&x["@type"]==="HowToSection"){var l=D(x.name||"").replace(/:$/,""),a=(x.itemListElement||[]).map(function(s){return D(typeof s==="string"?s:s&&s.text);}).filter(Boolean);if(a.length)st.push([l,a]);}else{var tx=D(typeof x==="string"?x:x&&x.text);if(!tx)return;if(!st.length||st[st.length-1][0]!=="")st.push(["",[]]);st[st.length-1][1].push(tx);}});var img=Array.isArray(R.image)?(typeof R.image[0]==="string"?R.image[0]:(R.image[0]&&R.image[0].url)||""):(typeof R.image==="object"&&R.image?R.image.url||"":R.image||"");var y=Array.isArray(R.recipeYield)?(R.recipeYield.find(function(v){return /[a-z]/i.test(String(v));})||R.recipeYield[0]||""):R.recipeYield||"";var au=Array.isArray(R.author)?(R.author[0]&&R.author[0].name)||"":(typeof R.author==="object"&&R.author?R.author.name||"":R.author||"");var P={t:D(R.name)||document.title,d:D(R.description).slice(0,180),img:img,pt:R.prepTime||"",ct:R.cookTime||"",y:D(y),sn:D(au)||location.hostname.replace(/^www\\./,""),su:location.href,ig:ig,st:st};var b=new TextEncoder().encode(JSON.stringify(P)),bin="";for(var j=0;j<b.length;j++)bin+=String.fromCharCode(b[j]);var u=B+"#import?data="+btoa(bin).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"");var w=window.open(u,"_blank");if(!w)location.href=u;})();`;
+    return `javascript:${code}`;
+  }
+
+  function decodeBookmarkletPayload(encoded) {
+    if (!encoded) throw new Error("Empty bookmarklet payload.");
+    const std = String(encoded).replace(/-/g, "+").replace(/_/g, "/");
+    const pad = std.length % 4 ? "=".repeat(4 - (std.length % 4)) : "";
+    const bin = atob(std + pad);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const json = new TextDecoder().decode(bytes);
+    const p = JSON.parse(json);
+
+    const title = String(p.t || "Imported Recipe").trim();
+    const ingredientGroups = Array.isArray(p.ig)
+      ? p.ig
+          .map((g) => ({
+            label: String(g?.[0] || "").trim(),
+            items: Array.isArray(g?.[1]) ? g[1].map((x) => String(x || "").trim()).filter(Boolean) : [],
+          }))
+          .filter((g) => g.items.length)
+      : [];
+    const instructionGroups = Array.isArray(p.st)
+      ? p.st
+          .map((g) => ({
+            label: String(g?.[0] || "").trim(),
+            steps: Array.isArray(g?.[1])
+              ? g[1].map((tx) => ({ text: String(tx || "").trim() })).filter((s) => s.text)
+              : [],
+          }))
+          .filter((g) => g.steps.length)
+      : [];
+
+    return {
+      id: window.MoserDB.slugify(title),
+      title,
+      subtitle: String(p.d || "").trim(),
+      tags: [],
+      showOnMenu: true,
+      imageUrl: String(p.img || "").trim(),
+      framework: null,
+      meta: {
+        prepTime: isoDuration(p.pt),
+        cookTime: isoDuration(p.ct),
+        yield: String(p.y || "").trim(),
+        sourceName: String(p.sn || "").trim(),
+        sourceUrl: String(p.su || "").trim(),
+      },
+      ingredientGroups,
+      instructionGroups,
+      notes: "",
+    };
+  }
+
+  /* ------------------------------------------------------------------------
      Render & Bind (#import)
      ------------------------------------------------------------------------ */
 
   function renderView({ uiState, canEdit }) {
-    const tab = uiState.tab || "url";
+    const tab = ["text", "json", "bookmarklet"].includes(uiState.tab) ? uiState.tab : "text";
     const draft = uiState.draftRecipe;
+    const batch = uiState.draftBatch;
 
     return `
       <header class="page-head">
         <h1 class="page-title">Recipe Importer</h1>
-        <p class="page-subtitle">Pull structured recipes from cooking websites (no AI required), paste plain text, or import JSON bundles.</p>
+        <p class="page-subtitle">Paste plain-text recipes, upload JSON files, or send recipes straight from any cooking website with our 1-click bookmarklet.</p>
       </header>
 
       ${
@@ -302,45 +352,53 @@
           : ""
       }
 
-      <div class="toolbar">
+      ${draft ? renderDraftPreview(draft, canEdit) : ""}
+      ${batch && batch.length ? renderBatchPreview(batch, canEdit) : ""}
+
+      <div class="toolbar" ${draft || (batch && batch.length) ? 'style="margin-top:1.75rem;"' : ""}>
         <div class="pill-bar" role="tablist" aria-label="Import method">
-          <button type="button" class="pill ${tab === "url" ? "is-active" : ""}" data-imp-tab="url">From Website URL</button>
           <button type="button" class="pill ${tab === "text" ? "is-active" : ""}" data-imp-tab="text">Paste Recipe Text</button>
           <button type="button" class="pill ${tab === "json" ? "is-active" : ""}" data-imp-tab="json">Import JSON File</button>
+          <button type="button" class="pill ${tab === "bookmarklet" ? "is-active" : ""}" data-imp-tab="bookmarklet">Web Bookmarklet</button>
         </div>
       </div>
 
-      ${tab === "url" ? renderUrlTab(uiState) : ""}
       ${tab === "text" ? renderTextTab(uiState) : ""}
       ${tab === "json" ? renderJsonTab(canEdit) : ""}
+      ${tab === "bookmarklet" ? renderBookmarkletCard(uiState) : ""}
 
       <p class="modal-error" id="imp-error" role="alert" ${uiState.error ? "" : "hidden"}>${escapeHtml(uiState.error || "")}</p>
-
-      ${draft ? renderDraftPreview(draft, canEdit) : ""}
     `;
   }
 
-  function renderUrlTab(uiState) {
+  function renderBookmarkletCard(uiState) {
+    const local = isLocalHost();
+    const targetMode = local ? uiState.bookmarkletTarget || "local" : "live";
     return `
-      <form id="imp-url-form" class="inline-editor-card">
-        <label class="field-label">
-          <span>Recipe Website URL</span>
-          <div class="photo-picker__controls" style="margin-top:0.2rem;">
-            <input
-              type="url"
-              id="imp-url-input"
-              class="field-input"
-              value="${escapeHtml(uiState.url || "")}"
-              placeholder="https://scientificallysweet.com/best-cinnamon-rolls/"
-              required
-            />
-            <button type="submit" class="btn btn--primary" id="imp-url-btn">Fetch Recipe</button>
+      <section class="inline-editor-card">
+        <div class="grocery-panel__head" style="margin-bottom:0.5rem;">
+          <div>
+            <p class="section-label" style="margin-bottom:0.2rem;">From Any Recipe Website</p>
+            <h2 class="eink-card__title" style="margin:0;">1-Click Browser Bookmarklet</h2>
           </div>
-        </label>
-        <p class="field-hint" style="margin-top:0.55rem;">
-          Reads standard Schema.org recipe data embedded in most recipe blogs (no AI key needed). If a blog blocks proxies, copy the recipe text into the <strong>Paste Recipe Text</strong> tab.
+          ${
+            local
+              ? `<div class="pill-bar" role="group" aria-label="Bookmarklet destination">
+                   <button type="button" class="pill ${targetMode === "local" ? "is-active" : ""}" data-bm-target="local">Localhost</button>
+                   <button type="button" class="pill ${targetMode === "live" ? "is-active" : ""}" data-bm-target="live">Live Site</button>
+                 </div>`
+              : ""
+          }
+        </div>
+        <p class="field-hint" style="margin-top:0; margin-bottom:0.9rem;">
+          Drag the button below to your browser's bookmarks bar. When you're viewing any recipe blog (Sally's Baking Addiction, Budget Bytes, Allrecipes, etc.), click the bookmark to pull the recipe straight into this preview — zero proxies and no site blocks.
         </p>
-      </form>
+        <div class="header-btn-group">
+          <a id="imp-bookmarklet-link" class="btn btn--primary" href="#" draggable="true" title="Drag me to your bookmarks bar!">Send to Mix &amp; Make</a>
+          <button type="button" class="btn btn--ghost" id="imp-bookmarklet-copy">Copy Bookmarklet Code</button>
+        </div>
+        <p class="field-hint" id="imp-bookmarklet-hint" style="margin-top:0.65rem; margin-bottom:0;" hidden></p>
+      </section>
     `;
   }
 
@@ -358,6 +416,7 @@
         </label>
         <div class="form-actions" style="margin-top:0.85rem; padding-top:0.85rem;">
           <button type="submit" class="btn btn--primary">Parse into Recipe</button>
+          <button type="button" class="btn btn--ghost" id="imp-text-clear">Clear</button>
         </div>
       </form>
     `;
@@ -368,17 +427,62 @@
       <div class="drop-frame">
         <h2 class="drop-frame__title">Import Single or Batch Recipe JSON</h2>
         <p class="drop-frame__hint">
-          Upload a JSON file generated from Google Drive, a recipe URL, or a handwritten card batch (e.g. <code>best-cinnamon-rolls.json</code> or <code>whole-food-chili-recipe.json</code>).
+          Upload a Moser Mix &amp; Make recipe JSON file (single recipe or batch bundle, e.g. from Google Drive or handwritten card batches). You'll get a preview before saving.
         </p>
-        ${
-          canEdit
-            ? `<label class="btn btn--primary" style="cursor:pointer;">
-                 Choose JSON File
-                 <input type="file" id="imp-json-file" accept=".json,application/json" hidden />
-               </label>`
-            : `<button type="button" class="btn btn--primary" data-open-auth>Sign In to Import</button>`
-        }
+        <label class="btn btn--primary" style="cursor:pointer;">
+          Choose JSON File
+          <input type="file" id="imp-json-file" accept=".json,application/json" hidden />
+        </label>
       </div>
+    `;
+  }
+
+  function renderBatchPreview(batch, canEdit) {
+    return `
+      <section class="grocery-panel" style="margin-top:1.5rem;">
+        <div class="grocery-panel__head">
+          <div>
+            <p class="section-label" style="margin-bottom:0.2rem;">Batch Import Preview</p>
+            <h2 class="eink-card__title" style="margin:0;">${batch.length} Recipe${batch.length === 1 ? "" : "s"} Ready to Import</h2>
+          </div>
+          <div class="header-btn-group">
+            <button type="button" class="btn btn--ghost btn--sm" id="imp-batch-clear">Clear</button>
+            ${
+              canEdit
+                ? `<button type="button" class="btn btn--primary btn--sm" id="imp-batch-save">Import All ${batch.length} Recipes</button>`
+                : `<button type="button" class="btn btn--primary btn--sm" data-open-auth>Sign In to Import</button>`
+            }
+          </div>
+        </div>
+
+        <ul class="admin-list" style="margin-top:0.5rem;">
+          ${batch
+            .map((r, idx) => {
+              const ingCount = (r.ingredientGroups || []).reduce((s, g) => s + (g.items?.length || 0), 0);
+              const fwBadge =
+                r.framework?.type === "sourdough"
+                  ? " · Sourdough Calculator"
+                  : r.framework?.type === "chili"
+                  ? " · Chili Batch Scaler"
+                  : "";
+              return `
+                <li class="admin-list__row">
+                  <div>
+                    <strong>${escapeHtml(r.title)}</strong>
+                    <span class="field-hint" style="display:block; margin:0.1rem 0 0;">
+                      ${ingCount} ingredients${r.subtitle ? ` · ${escapeHtml(r.subtitle)}` : ""}${fwBadge}
+                    </span>
+                  </div>
+                  ${
+                    canEdit
+                      ? `<button type="button" class="btn btn--ghost btn--sm" data-imp-batch-edit="${idx}">Review in Editor</button>`
+                      : ""
+                  }
+                </li>`;
+            })
+            .join("")}
+        </ul>
+      </section>
     `;
   }
 
@@ -394,6 +498,7 @@
             <h2 class="eink-card__title" style="margin:0;">${escapeHtml(draft.title)}</h2>
           </div>
           <div class="header-btn-group">
+            <button type="button" class="btn btn--ghost btn--sm" id="imp-draft-clear">Clear</button>
             ${
               canEdit
                 ? `<button type="button" class="btn btn--sm" id="imp-open-editor">Review in Editor</button>
@@ -446,7 +551,17 @@
     `;
   }
 
-  function bindEvents(stage, { uiState, onRerender, onOpenInEditor, onSaveDraft }) {
+  function bindEvents(stage, { uiState, onRerender, onOpenInEditor, onSaveDraft, onBatchImport }) {
+    const applyNormalizedList = (list) => {
+      if (list.length === 1) {
+        uiState.draftRecipe = list[0];
+        uiState.draftBatch = null;
+      } else {
+        uiState.draftRecipe = null;
+        uiState.draftBatch = list;
+      }
+    };
+
     stage.querySelectorAll("[data-imp-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         uiState.tab = btn.dataset.impTab;
@@ -455,30 +570,18 @@
       });
     });
 
-    stage.querySelector("#imp-url-form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const input = stage.querySelector("#imp-url-input");
-      const btn = stage.querySelector("#imp-url-btn");
-      uiState.url = input.value.trim();
-      uiState.error = "";
-      btn.disabled = true;
-      btn.textContent = "Fetching…";
-      try {
-        uiState.draftRecipe = await fetchRecipeFromUrl(uiState.url);
-        onRerender();
-      } catch (err) {
-        uiState.error = err?.message || "Failed to fetch recipe.";
-        onRerender();
-      }
-    });
-
     stage.querySelector("#imp-text-form")?.addEventListener("submit", (e) => {
       e.preventDefault();
       const ta = stage.querySelector("#imp-text-input");
       uiState.rawText = ta.value;
       uiState.error = "";
       try {
+        const trimmed = uiState.rawText.trim();
+        if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+          throw new Error("That looks like JSON — use the 'Import JSON File' tab to upload recipe JSON files.");
+        }
         uiState.draftRecipe = parsePlainTextRecipe(uiState.rawText);
+        uiState.draftBatch = null;
         onRerender();
       } catch (err) {
         uiState.error = err?.message || "Could not parse recipe text.";
@@ -489,20 +592,44 @@
     stage.querySelector("#imp-json-file")?.addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
+      uiState.error = "";
       try {
-        const count = await window.MoserRecipeForm.handleJsonImportFile(file);
-        alert(`Imported ${count} recipe${count === 1 ? "" : "s"} into Firebase!`);
-        window.location.hash = "#recipes";
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        applyNormalizedList(parseJsonPayload(parsed));
+        onRerender();
       } catch (err) {
-        uiState.error = err?.message || "Could not import JSON file.";
+        uiState.error = err?.message || "Could not read JSON file.";
         onRerender();
       } finally {
         e.target.value = "";
       }
     });
 
+    const clearInputs = () => {
+      uiState.url = "";
+      uiState.rawText = "";
+      uiState.draftRecipe = null;
+      uiState.error = "";
+    };
+
+    stage.querySelector("#imp-text-clear")?.addEventListener("click", () => {
+      uiState.draftBatch = null;
+      clearInputs();
+      onRerender();
+    });
+
+    stage.querySelector("#imp-draft-clear")?.addEventListener("click", () => {
+      uiState.draftBatch = null;
+      clearInputs();
+      onRerender();
+    });
+
     stage.querySelector("#imp-open-editor")?.addEventListener("click", () => {
-      if (uiState.draftRecipe) onOpenInEditor(uiState.draftRecipe);
+      const draft = uiState.draftRecipe;
+      if (!draft) return;
+      clearInputs();
+      onOpenInEditor(draft);
     });
 
     stage.querySelector("#imp-save-now")?.addEventListener("click", async () => {
@@ -512,17 +639,90 @@
       btn.textContent = "Saving…";
       try {
         const saved = await onSaveDraft(uiState.draftRecipe);
-        uiState.draftRecipe = null;
+        clearInputs();
         window.location.hash = `#recipe/${encodeURIComponent(saved.id)}`;
       } catch (err) {
         uiState.error = err?.message || "Failed to save recipe.";
         onRerender();
       }
     });
+
+    stage.querySelector("#imp-batch-clear")?.addEventListener("click", () => {
+      uiState.draftBatch = null;
+      clearInputs();
+      onRerender();
+    });
+
+    stage.querySelectorAll("[data-imp-batch-edit]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rec = uiState.draftBatch?.[Number(btn.dataset.impBatchEdit)];
+        if (rec) onOpenInEditor(rec);
+      });
+    });
+
+    stage.querySelector("#imp-batch-save")?.addEventListener("click", async () => {
+      const list = uiState.draftBatch;
+      if (!list || !list.length) return;
+      const btn = stage.querySelector("#imp-batch-save");
+      btn.disabled = true;
+      btn.textContent = "Importing…";
+      try {
+        await onBatchImport(list);
+        uiState.draftBatch = null;
+        clearInputs();
+        alert(`Imported ${list.length} recipe${list.length === 1 ? "" : "s"} into Firebase!`);
+        window.location.hash = "#recipes";
+      } catch (err) {
+        uiState.error = err?.message || "Failed to import batch.";
+        onRerender();
+      }
+    });
+
+    /* --- Browser Bookmarklet wiring --- */
+    const bmLink = stage.querySelector("#imp-bookmarklet-link");
+    const bmCopy = stage.querySelector("#imp-bookmarklet-copy");
+    const bmHint = stage.querySelector("#imp-bookmarklet-hint");
+    const targetMode = isLocalHost() ? uiState.bookmarkletTarget || "local" : "live";
+    const bmHref = buildBookmarkletHref(targetMode === "local" ? getCurrentBaseUrl() : LIVE_APP_URL);
+
+    if (bmLink) {
+      bmLink.href = bmHref;
+      bmLink.addEventListener("click", (e) => {
+        e.preventDefault();
+        if (bmHint) {
+          bmHint.textContent = "Drag that button up to your browser's bookmarks bar (don't click it here), then click it while viewing any recipe site!";
+          bmHint.hidden = false;
+        }
+      });
+    }
+
+    bmCopy?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(bmHref);
+        bmCopy.textContent = "Copied!";
+        if (bmHint) {
+          bmHint.textContent = "Copied! Create any new bookmark in your browser and paste this code as its URL.";
+          bmHint.hidden = false;
+        }
+        setTimeout(() => (bmCopy.textContent = "Copy Bookmarklet Code"), 2000);
+      } catch {
+        prompt("Copy this bookmarklet code and paste it as a bookmark URL:", bmHref);
+      }
+    });
+
+    stage.querySelectorAll("[data-bm-target]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        uiState.bookmarkletTarget = btn.dataset.bmTarget;
+        onRerender();
+      });
+    });
   }
 
   window.MoserImporter = {
     renderView,
     bindEvents,
+    parseJsonPayload,
+    buildBookmarkletHref,
+    decodeBookmarkletPayload,
   };
 })();

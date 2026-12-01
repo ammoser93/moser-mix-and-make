@@ -49,10 +49,11 @@
 - [x] **Chili Batch Scaler** (`#framework/chili`) — ported from `chili_batch_scaler.html` (1–6 lb meat slider, Raw Ground Beef vs. Leftover Roast, Extra Thick vs. Standard, Pint-Jar Blend vs. Individual Spices, live freezer-meat hint, copy batch) + generated `import/whole-food-chili-recipe.json`
 - [x] **Recipe ↔ Framework linking** — link any recipe to a framework, launch straight into the calculator from the recipe (`Open in Calculator →`), or load/save starting values inside the calculator
 
-## Feature 9: No-AI Recipe Importer (URL, Text, JSON)
-- [x] **Website URL importer** (`js/importer.js`) — extracts Schema.org `application/ld+json` recipes without AI
-- [x] **Plain-text recipe parser** & **JSON file importer** — review preview, open directly in the Recipe Editor, or save straight to Firebase
-- [x] *(Dropped web-side photo OCR; handwritten recipe cards handled directly via agent chat + bulk scanning workflow ideas documented in review report)*
+## Feature 9: No-AI Recipe Importer (Bookmarklet, Text & JSON)
+- [x] **1-Click Browser Bookmarklet ("Send to Mix & Make")** (`js/importer.js`) — runs inside any recipe website's own tab (bypassing CORS & Cloudflare), extracts Schema.org JSON-LD + WPRM groups, and opens `#import` with the full recipe preview ready to review or save
+- [x] **Plain-text recipe parser** (`js/importer.js`) — paste any recipe text, preview extracted ingredients & steps, open directly in the Recipe Editor, or save straight to Firebase
+- [x] **Single & batch JSON file importer** — preview Moser Mix & Make recipe JSON bundles before importing (removed duplicate Import JSON button from Recipes page)
+- [x] *(Dropped web-side photo OCR & CORS-proxy URL fetching; handwritten recipe cards handled directly via agent chat + bulk scanning workflow ideas documented in review report)*
 
 ## Feature 10: Admin Page
 - [x] **Admin page** (`#admin`, `js/admin.js`) restricted to authorized editors in `admins/{email}`
@@ -73,6 +74,7 @@
 - [ ] **Menu dish icons** — after the majority of recipes are in, create icons for the pictures on the menu
 - [ ] **Cook From "Use Soon"** — add a filter / quick view (on Pantry and/or Recipes) that highlights recipes using any ingredient currently flagged `Use Soon` in Pantry & Freezer, showing which `Use Soon` items each matching recipe helps use up (reusing our whole-word pantry matcher)
 - [ ] **Recipe source tags** — add tags for who each recipe came from (e.g., `Grandma Laura`, `Grandma Vickie`)
+- [ ] **Add a duplicate checker and validation** - Warn against adding a receipe that is similar to what we already have. Explore data validation within the recipe editor
 
 ## Feature 14: Future Cooking Frameworks
 - [ ] **Pizza Dough Batch Scaler** — pick number of pizzas (1–8), crust size (10"/12"/14"), and blend (`50/50 Fresh-Milled`, `100% AP`, or `Sourdough Discard`) to output exact gram weights & par-bake freezer notes

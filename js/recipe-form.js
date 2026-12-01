@@ -591,25 +591,8 @@
     });
   }
 
-  /* --- Batch JSON Import Helper (for Google Drive migration & backup restore) --- */
-  async function handleJsonImportFile(file) {
-    const text = await file.text();
-    const parsed = JSON.parse(text);
-    const list = Array.isArray(parsed)
-      ? parsed
-      : Array.isArray(parsed.recipes)
-      ? parsed.recipes
-      : null;
-    if (!list || !list.length) {
-      throw new Error("JSON file must contain an array of recipes (or a { recipes: [...] } object).");
-    }
-    await window.MoserDB.batchImportRecipes(list);
-    return list.length;
-  }
-
   window.MoserRecipeForm = {
     renderRecipeForm,
     bindRecipeForm,
-    handleJsonImportFile,
   };
 })();

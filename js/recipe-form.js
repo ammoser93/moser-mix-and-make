@@ -247,7 +247,7 @@
               <select id="rf-framework-type" class="field-input">
                 <option value="">None</option>
                 <option value="sourdough" ${r.framework?.type === "sourdough" ? "selected" : ""}>Sourdough Baker's Calculator</option>
-                <option value="chili" ${r.framework?.type === "chili" ? "selected" : ""}>Whole-Food Chili Batch Scaler</option>
+                <option value="chili" ${r.framework?.type === "chili" ? "selected" : ""}>Chili Batch Scaler</option>
               </select>
             </label>
           </div>

@@ -41,12 +41,12 @@
 - [x] **Pantry & Freezer view** (`js/pantry.js`) organized by location (`Pantry`, `Freezer`, `Fridge`, `Spices`) with search and quick filters (`Use Soon`, `To Make`, `Low / Out`)
 - [x] **Quick `− / +` quantity steppers**, 1-tap **Use Soon** & **To Make** toggles, status cycling, and full **Add / Edit / Delete** inline editor synced to Firebase
 - [x] **Exported 89 starter items from `2 - Pantry` Google Sheet** into `import/pantry-import.json` + 1-click **Import JSON** button on Pantry page
-- [ ] **Run 1-click Import JSON on Pantry page** to load your 89 starting items *(ready for review)*
+- [x] **Imported starting Pantry & Freezer list into Firebase** — Feature 7 complete!
 
 ## Feature 8: Interactive Cooking Frameworks
 - [x] **Frameworks hub & extensible registry** (`js/frameworks.js`) in the shared Kindle e-reader theme
 - [x] **Sourdough Baker's Calculator** (`#framework/sourdough`) — ported from `SourdoughBakingCalculator` (multi-flour auto-balancing to 100%, bidirectional `%`/`g` editing, inclusions, editable total weight, `×½`/`×2`, copy summary)
-- [x] **Whole-Food Chili Batch Scaler** (`#framework/chili`) — ported from `chili_batch_scaler.html` (1–6 lb meat slider, Raw Ground Beef vs. Leftover Roast, Extra Thick vs. Standard, Pint-Jar Blend vs. Individual Spices, live freezer-meat hint, copy batch) + generated `import/whole-food-chili-recipe.json`
+- [x] **Chili Batch Scaler** (`#framework/chili`) — ported from `chili_batch_scaler.html` (1–6 lb meat slider, Raw Ground Beef vs. Leftover Roast, Extra Thick vs. Standard, Pint-Jar Blend vs. Individual Spices, live freezer-meat hint, copy batch) + generated `import/whole-food-chili-recipe.json`
 - [x] **Recipe ↔ Framework linking** — link any recipe to a framework, launch straight into the calculator from the recipe (`Open in Calculator →`), or load/save starting values inside the calculator
 
 ## Feature 9: No-AI Recipe Importer (URL, Text, JSON)
@@ -70,4 +70,13 @@
 - [x] **Tested on both phones** *(additional tablet/device testing ongoing as you use it)*
 
 ## Feature 13: Follow Up
-- [] After the majority of recipes are in, need to create icons for the pictures on the menu
+- [ ] **Menu dish icons** — after the majority of recipes are in, create icons for the pictures on the menu
+- [ ] **Cook From "Use Soon"** — add a filter / quick view (on Pantry and/or Recipes) that highlights recipes using any ingredient currently flagged `Use Soon` in Pantry & Freezer, showing which `Use Soon` items each matching recipe helps use up (reusing our whole-word pantry matcher)
+- [ ] **Recipe source tags** — add tags for who each recipe came from (e.g., `Grandma Laura`, `Grandma Vickie`)
+
+## Feature 14: Future Cooking Frameworks
+- [ ] **Pizza Dough Batch Scaler** — pick number of pizzas (1–8), crust size (10"/12"/14"), and blend (`50/50 Fresh-Milled`, `100% AP`, or `Sourdough Discard`) to output exact gram weights & par-bake freezer notes
+- [ ] **Pickle & Brine Ratio Calculator** — pick jar count/size (pints/quarts) + brine style (refrigerator dill, pickled red onions, cowboy candy) to calculate exact water, vinegar, salt, and sugar ratios
+- [ ] **Pan / Sheet-Pan Roast & Soup Base Builder** — pick meat/veggie weight on hand to scale stock, aromatics, seasoning, and roasting time/temp
+- [ ] **Bulk Spice Jar Refill Scaler** — pick jar size (`4 oz`, `8 oz`, `16 oz pint`) for Taco Seasoning, Rib Rub, Fajita Mix, or Chili Blend to scale exact cup/Tbsp amounts to fill the jar cleanly
+- [ ] **Fresh-Milled Grain / Flour Converter** — convert volume cup recipes to gram weights + hydration adjustment for fresh-milled wheat berries

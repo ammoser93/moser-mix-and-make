@@ -812,8 +812,23 @@
         stage.innerHTML = banner + window.MoserFrameworks.renderHub({ recipes: state.recipes });
         break;
       case "framework": {
-        const onSavePresetToRecipe = async (rec, frameworkObj) => {
-          await window.MoserDB.saveRecipe({ ...rec, framework: frameworkObj });
+        const onUpdateRecipe = async (updatedRecipe) => {
+          state.frameworkRecipeId = updatedRecipe.id;
+          state.frameworkJustUpdated = true;
+          clearTimeout(state._fwFlashTimer);
+          state._fwFlashTimer = setTimeout(() => {
+            state.frameworkJustUpdated = false;
+            const btn = document.getElementById("fw-update-recipe-btn");
+            if (btn) btn.textContent = "Update Recipe";
+          }, 2000);
+          await window.MoserDB.saveRecipe(updatedRecipe);
+        };
+        const onSaveAsNewRecipe = (draft) => {
+          state.importedDraftForEditor = draft;
+          window.location.hash = "#recipe-new";
+        };
+        const onSelectRecipeId = (id) => {
+          state.frameworkRecipeId = id || null;
         };
         if (state.frameworkId === "sourdough") {
           stage.innerHTML =
@@ -822,12 +837,15 @@
               recipes: state.recipes,
               linkedRecipeId: state.frameworkRecipeId,
               canEdit: canEdit(),
+              justUpdated: Boolean(state.frameworkJustUpdated),
             });
           window.MoserFrameworks.bindSourdoughEvents(stage, {
             recipes: state.recipes,
             linkedRecipeId: state.frameworkRecipeId,
             canEdit: canEdit(),
-            onSavePresetToRecipe,
+            onSelectRecipeId,
+            onUpdateRecipe,
+            onSaveAsNewRecipe,
           });
         } else {
           stage.innerHTML =
@@ -837,12 +855,15 @@
               pantry: state.pantry,
               linkedRecipeId: state.frameworkRecipeId,
               canEdit: canEdit(),
+              justUpdated: Boolean(state.frameworkJustUpdated),
             });
           window.MoserFrameworks.bindChiliEvents(stage, {
             recipes: state.recipes,
             linkedRecipeId: state.frameworkRecipeId,
             canEdit: canEdit(),
-            onSavePresetToRecipe,
+            onSelectRecipeId,
+            onUpdateRecipe,
+            onSaveAsNewRecipe,
           });
         }
         break;
@@ -953,7 +974,7 @@
             <a class="home-nav-link" href="#frameworks">
               <div>
                 <span class="home-nav-link__title">Frameworks</span>
-                <span class="home-nav-link__desc">Sourdough Baker's Calculator &amp; Whole-Food Chili Batch Scaler</span>
+                <span class="home-nav-link__desc">Sourdough Baker's Calculator &amp; Chili Batch Scaler</span>
               </div>
               <span class="home-nav-link__right">2 calculators →</span>
             </a>
@@ -1681,6 +1702,9 @@
     const parsed = parseHash();
     if (state.route === "recipe" && parsed.route !== "recipe") {
       releaseWakeLock();
+    }
+    if (state.route === "recipe-new" && parsed.route !== "recipe-new") {
+      state.importedDraftForEditor = null;
     }
     state.route = parsed.route;
     state.recipeId = parsed.recipeId;

@@ -4,15 +4,15 @@
    - Frameworks Hub (#frameworks) + extensible FRAMEWORK_REGISTRY
    - Sourdough Baker's Calculator (#framework/sourdough) ported from
      SourdoughBakingCalculator into the Kindle e-reader theme
-   - Whole-Food Chili Batch Scaler (#framework/chili) ported from
+   - Chili Batch Scaler (#framework/chili) ported from
      chili_batch_scaler.html into the Kindle e-reader theme
    - Recipe <-> Framework linking (load initial params from any linked recipe,
      or save updated defaults back to the linked recipe as Admin)
    ========================================================================== */
 
 (function () {
-  const SOURDOUGH_DRAFT_KEY = "moser_sourdough_calc_draft_v1";
-  const CHILI_DRAFT_KEY = "moser_chili_calc_draft_v1";
+  const SOURDOUGH_DRAFT_KEY = "moser_sourdough_calc_draft_v2";
+  const CHILI_DRAFT_KEY = "moser_chili_calc_draft_v2";
   const CORE_ORDER = ["water", "salt", "starter"];
 
   const REGISTRY = [
@@ -25,7 +25,7 @@
     },
     {
       id: "chili",
-      title: "Whole-Food Chili Batch Scaler",
+      title: "Chili Batch Scaler",
       meta: "Meat Weight · Pantry Setup",
       description:
         "Sugar-free, bean-free Dutch oven chili scaled from 1–6 lbs of ground beef or leftover roast, with thickness & pint-jar spice toggles.",
@@ -88,12 +88,12 @@
 
   function defaultSourdoughState() {
     return {
-      totalFlour: 500,
-      flours: [{ id: "flour-primary", name: "Bread Flour", pct: 100, isPrimary: true }],
+      totalFlour: 0,
+      flours: [{ id: "flour-primary", name: "Flour", pct: 100, isPrimary: true }],
       core: {
-        water: { name: "Water", pct: 68 },
+        water: { name: "Water", pct: 60 },
         salt: { name: "Salt", pct: 2 },
-        starter: { name: "Starter", pct: 20 },
+        starter: { name: "Starter", pct: 10 },
       },
       inclusions: [{ id: "inc-honey", name: "Honey", pct: 5 }],
       notes: "",
@@ -175,12 +175,90 @@
     }
   }
 
-  function renderSourdoughView({ recipes, linkedRecipeId, canEdit }) {
-    const linkedRecipes = (recipes || []).filter(
-      (r) =>
-        r.framework?.type === "sourdough" ||
-        (r.tags || []).some((t) => t.toLowerCase().includes("sourdough"))
-    );
+  function resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId) {
+    if (!linkedRecipes || !linkedRecipes.length) return null;
+    if (linkedRecipeId) {
+      const match = linkedRecipes.find((r) => r.id === linkedRecipeId);
+      if (match) return match;
+    }
+    return linkedRecipes[0];
+  }
+
+  function buildSourdoughIngredientGroups(dough) {
+    const pctToG = (pct) => (dough.totalFlour * pct) / 100;
+    const fmtLine = (name, pct) => {
+      const label = name || "Ingredient";
+      const pctText = `${formatNum(pct, 1)}%`;
+      return dough.totalFlour > 0
+        ? `${formatNum(pctToG(pct), 1)}g ${label} (${pctText})`
+        : `${label} (${pctText})`;
+    };
+
+    const groups = [
+      {
+        label: "Flours",
+        items: dough.flours.map((f) => fmtLine(f.name || "Flour", f.pct)),
+      },
+      {
+        label: "Core Dough",
+        items: CORE_ORDER.map((k) => fmtLine(dough.core[k].name, dough.core[k].pct)),
+      },
+    ];
+    if (dough.inclusions.length) {
+      groups.push({
+        label: "Inclusions",
+        items: dough.inclusions.map((i) => fmtLine(i.name || "Inclusion", i.pct)),
+      });
+    }
+    return groups;
+  }
+
+  function buildSourdoughNewRecipeDraft(dough) {
+    const m = sourdoughMetrics(dough);
+    const parts = [];
+    if (dough.totalFlour > 0) parts.push(`${formatNum(dough.totalFlour, 0)}g flour`);
+    parts.push(`${formatNum(m.hydrationPct, 0)}% hydration`);
+    parts.push(`${formatNum(m.starterPct, 0)}% starter`);
+    if (m.totalWeight > 0) parts.push(`${formatNum(m.totalWeight, 0)}g dough`);
+
+    return {
+      title: `Sourdough Loaf (${formatNum(m.hydrationPct, 0)}% Hydration)`,
+      subtitle: parts.join(" · "),
+      tags: ["Bread & Dough", "Sourdough"],
+      showOnMenu: false,
+      imageUrl: "",
+      meta: {
+        prepTime: "",
+        cookTime: "",
+        yield: m.totalWeight > 0 ? `${formatNum(m.totalWeight, 0)}g total dough` : "",
+        sourceName: "Sourdough Baker's Calculator",
+        sourceUrl: "",
+      },
+      ingredientGroups: buildSourdoughIngredientGroups(dough),
+      instructionGroups: [{ label: "", steps: [] }],
+      notes: dough.notes || "",
+      framework: { type: "sourdough", params: sanitizeSourdough(dough) },
+    };
+  }
+
+  function buildSourdoughUpdatedRecipe(rec, dough) {
+    const clean = sanitizeSourdough(dough);
+    const m = sourdoughMetrics(clean);
+    return {
+      ...rec,
+      meta: {
+        ...(rec.meta || {}),
+        yield: m.totalWeight > 0 ? `${formatNum(m.totalWeight, 0)}g total dough` : rec.meta?.yield || "",
+      },
+      ingredientGroups: buildSourdoughIngredientGroups(clean),
+      notes: clean.notes,
+      framework: { type: "sourdough", params: clean },
+    };
+  }
+
+  function renderSourdoughView({ recipes, linkedRecipeId, canEdit, justUpdated }) {
+    const linkedRecipes = (recipes || []).filter((r) => r.framework?.type === "sourdough");
+    const activeRecipe = resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId);
 
     return `
       <div class="recipe-top-bar">
@@ -197,10 +275,11 @@
       </header>
 
       ${renderRecipeLinkBar({
-        frameworkType: "sourdough",
         linkedRecipes,
-        linkedRecipeId,
+        activeRecipe,
         canEdit,
+        allowReset: true,
+        justUpdated,
       })}
 
       <section class="calc-hero">
@@ -208,7 +287,7 @@
           <label for="sd-total-flour" class="section-label" style="margin-bottom:0.35rem; display:block;">Total Flour</label>
           <div class="calc-hero__row">
             <div class="unit-box unit-box--lg">
-              <input type="number" id="sd-total-flour" inputmode="decimal" min="0" step="any" placeholder="500" />
+              <input type="number" id="sd-total-flour" inputmode="decimal" min="0" step="any" placeholder="0" />
               <span>g</span>
             </div>
             <div class="pill-bar">
@@ -221,11 +300,11 @@
         <div class="calc-metrics">
           <div class="calc-metric">
             <span class="calc-metric__label">Hydration</span>
-            <span class="calc-metric__val" id="sd-m-hydration">68%</span>
+            <span class="calc-metric__val" id="sd-m-hydration">60%</span>
           </div>
           <div class="calc-metric">
             <span class="calc-metric__label">Starter</span>
-            <span class="calc-metric__val" id="sd-m-starter">20%</span>
+            <span class="calc-metric__val" id="sd-m-starter">10%</span>
           </div>
           <div class="calc-metric calc-metric--accent">
             <span class="calc-metric__label">Total Dough</span>
@@ -275,7 +354,7 @@
             <strong>Total Dough Weight</strong>
             <span class="field-hint" style="display:block; margin:0;">Edit to scale whole batch</span>
           </div>
-          <span class="calc-total-pct" id="sd-total-pct">195%</span>
+          <span class="calc-total-pct" id="sd-total-pct">177%</span>
           <div class="unit-box">
             <input type="number" id="sd-total-weight" inputmode="decimal" min="0" step="any" aria-label="Total dough weight in grams" />
             <span>g</span>
@@ -293,12 +372,20 @@
     `;
   }
 
-  function bindSourdoughEvents(stage, { recipes, linkedRecipeId, canEdit, onSavePresetToRecipe }) {
-    let activeRecipe = linkedRecipeId ? (recipes || []).find((r) => r.id === linkedRecipeId) : null;
-    let dough =
-      activeRecipe?.framework?.type === "sourdough" && activeRecipe.framework.params
-        ? sanitizeSourdough(activeRecipe.framework.params)
-        : loadSourdoughDraft();
+  function bindSourdoughEvents(stage, { recipes, linkedRecipeId, canEdit, onSelectRecipeId, onUpdateRecipe, onSaveAsNewRecipe }) {
+    const linkedRecipes = (recipes || []).filter((r) => r.framework?.type === "sourdough");
+    let activeRecipe = resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId);
+
+    const loadFromRecipe = (rec) => {
+      const next =
+        rec?.framework?.type === "sourdough" && rec.framework.params && Object.keys(rec.framework.params).length
+          ? sanitizeSourdough(rec.framework.params)
+          : defaultSourdoughState();
+      if (!next.notes && rec?.notes) next.notes = rec.notes;
+      return next;
+    };
+
+    let dough = activeRecipe ? loadFromRecipe(activeRecipe) : loadSourdoughDraft();
 
     const saveDraft = () => {
       try {
@@ -577,7 +664,7 @@
     totalWeightInput.addEventListener("blur", () => sync(null));
 
     stage.querySelector("#sd-add-flour").addEventListener("click", () => {
-      dough.flours.push({ id: makeId("flour"), name: "Whole Wheat", pct: 0, isPrimary: false });
+      dough.flours.push({ id: makeId("flour"), name: `Flour ${dough.flours.length + 1}`, pct: 0, isPrimary: false });
       renderRows();
       saveDraft();
     });
@@ -590,8 +677,34 @@
       dough.notes = notesInput.value;
       saveDraft();
     });
+    const linkBar = bindRecipeLinkBar(stage, {
+      recipes: linkedRecipes,
+      initialRecipe: activeRecipe,
+      onPickRecipe: (rec) => {
+        activeRecipe = rec;
+        if (onSelectRecipeId) onSelectRecipeId(rec?.id || null);
+        if (rec) {
+          dough = loadFromRecipe(rec);
+          renderRows();
+          saveDraft();
+        }
+      },
+      onUpdate: async (rec) => {
+        if (!rec) return;
+        const updated = buildSourdoughUpdatedRecipe(rec, dough);
+        await onUpdateRecipe(updated);
+        activeRecipe = updated;
+      },
+      onSaveAsNew: () => {
+        onSaveAsNewRecipe(buildSourdoughNewRecipeDraft(dough));
+      },
+    });
+
     stage.querySelector("#sd-reset-btn").addEventListener("click", () => {
+      activeRecipe = null;
+      if (onSelectRecipeId) onSelectRecipeId(null);
       dough = defaultSourdoughState();
+      linkBar.setActiveRecipe(null);
       renderRows();
       saveDraft();
     });
@@ -616,29 +729,11 @@
       }
     });
 
-    bindRecipeLinkBar(stage, {
-      frameworkType: "sourdough",
-      recipes,
-      canEdit,
-      onPickRecipe: (rec) => {
-        activeRecipe = rec;
-        if (rec?.framework?.type === "sourdough" && rec.framework.params) {
-          dough = sanitizeSourdough(rec.framework.params);
-          renderRows();
-          saveDraft();
-        }
-      },
-      onSavePreset: async (rec) => {
-        if (!rec) return;
-        await onSavePresetToRecipe(rec, { type: "sourdough", params: dough });
-      },
-    });
-
     renderRows();
   }
 
   /* ========================================================================
-     3. WHOLE-FOOD CHILI BATCH SCALER (#framework/chili)
+     3. CHILI BATCH SCALER (#framework/chili)
      Ported directly from import/chili_batch_scaler.html into Kindle theme!
      ======================================================================== */
 
@@ -744,10 +839,96 @@
     };
   }
 
-  function renderChiliView({ recipes, pantry, linkedRecipeId, canEdit }) {
-    const linkedRecipes = (recipes || []).filter(
-      (r) => r.framework?.type === "chili" || (r.title || "").toLowerCase().includes("chili")
-    );
+  function defaultChiliState() {
+    return {
+      meatLbs: 2,
+      meatType: "ground",
+      thickness: "extra",
+      spiceMode: "individual",
+    };
+  }
+
+  function buildChiliIngredientGroups(cs) {
+    const b = computeChiliBatch(cs);
+    const fmt = (i) => `${i.amount} ${i.name}`;
+    return [
+      { label: "Protein & Veggies", items: b.protein.map(fmt) },
+      { label: "Spices & Depth", items: b.spices.map(fmt) },
+      { label: "Liquids & Finish", items: b.liquids.map(fmt) },
+    ];
+  }
+
+  function buildChiliInstructionGroups(cs) {
+    const isGround = cs.meatType === "ground";
+    const spiceStep =
+      cs.spiceMode === "jar"
+        ? "Add the Pint-Jar Chili Blend and kosher salt. Stir constantly for 30–60 seconds until deeply fragrant."
+        : "Add the garlic, ancho chile powder, smoked paprika, cumin, oregano, cocoa powder, salt, and black pepper. Stir constantly for 30–60 seconds until deeply fragrant.";
+
+    const steps = isGround
+      ? [
+          { text: "Brown the Beef: Heat a Dutch oven over medium-high heat and sear the ground beef hard until dark browned edges form. Drain excess grease leaving ~2 Tbsp in the pot, and transfer the beef to a plate." },
+          { text: "Sweat the Veggies: Cook the chopped onion, sweet bell pepper, and carrot in the leftover fat for 5–8 minutes until softened and sweet." },
+          { text: `Bloom the Spices: ${spiceStep}` },
+          { text: "Deglaze & Blend: Pour in the beef stock and canned tomato sauce, scraping every browned bit off the bottom. Blitz the veggie-tomato base smooth with an immersion blender." },
+          { text: "Simmer: Stir the browned beef back in, bring to a gentle bubble, drop heat to low, and simmer uncovered for 30–45 minutes." },
+          { text: "Thicken & Brighten: During the final 10 minutes, whisk in the freeze-dried tomato powder 1 Tbsp at a time until thick. Remove from heat, stir in apple cider vinegar or lime juice, and adjust salt to taste." },
+        ]
+      : [
+          { text: "Sweat the Veggies: Heat 1–2 Tbsp butter or tallow in a Dutch oven over medium heat. Cook the chopped onion, sweet bell pepper, and carrot for 5–8 minutes until softened." },
+          { text: `Bloom the Spices: ${spiceStep}` },
+          { text: "Deglaze & Blend: Pour in the beef stock and canned tomato sauce. Blitz the veggie-tomato base smooth with an immersion blender." },
+          { text: "Simmer with Roast: Fold in the cubed or shredded leftover roast, bring to a gentle bubble, drop heat to low, and simmer uncovered for 15–20 minutes." },
+          { text: "Thicken & Brighten: During the final 10 minutes, whisk in the freeze-dried tomato powder 1 Tbsp at a time until thick. Remove from heat, stir in apple cider vinegar or lime juice, and adjust salt to taste." },
+        ];
+
+    return [{ label: "Dutch Oven Method", steps }];
+  }
+
+  function buildChiliNewRecipeDraft(cs) {
+    const b = computeChiliBatch(cs);
+    const wt = formatChiliUnit(cs.meatLbs, "lb");
+    const isGround = cs.meatType === "ground";
+    const thickLabel = cs.thickness === "extra" ? "Extra thick" : "Standard thick";
+
+    return {
+      title: isGround ? `Dutch Oven Chili (${wt})` : `Leftover Roast Chili (${wt})`,
+      subtitle: `${thickLabel} stovetop chili · ~${b.bowls} hearty bowls`,
+      tags: ["Entrees", "Freezer-Friendly"],
+      showOnMenu: true,
+      imageUrl: "",
+      meta: {
+        prepTime: "15 min",
+        cookTime: b.simmer,
+        yield: `~${b.bowls} hearty bowls`,
+        sourceName: "Chili Batch Scaler",
+        sourceUrl: "",
+      },
+      ingredientGroups: buildChiliIngredientGroups(cs),
+      instructionGroups: buildChiliInstructionGroups(cs),
+      notes: "",
+      framework: { type: "chili", params: { ...defaultChiliState(), ...cs } },
+    };
+  }
+
+  function buildChiliUpdatedRecipe(rec, cs) {
+    const clean = { ...defaultChiliState(), ...cs };
+    const b = computeChiliBatch(clean);
+    return {
+      ...rec,
+      meta: {
+        ...(rec.meta || {}),
+        cookTime: b.simmer,
+        yield: `~${b.bowls} hearty bowls (${formatChiliUnit(clean.meatLbs, "lb")} meat)`,
+      },
+      ingredientGroups: buildChiliIngredientGroups(clean),
+      framework: { type: "chili", params: clean },
+    };
+  }
+
+  function renderChiliView({ recipes, pantry, linkedRecipeId, canEdit, justUpdated }) {
+    const linkedRecipes = (recipes || []).filter((r) => r.framework?.type === "chili");
+    const activeRecipe = resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId);
     const freezerBeef = (pantry || []).filter(
       (p) => p.location === "Freezer" && /beef|roast|venison/i.test(p.name || "") && Number(p.qty) > 0
     );
@@ -761,15 +942,16 @@
       </div>
 
       <header class="page-head">
-        <h1 class="page-title">Whole-Food Chili Batch Scaler</h1>
+        <h1 class="page-title">Chili Batch Scaler</h1>
         <p class="page-subtitle">Sugar-free, bean-free Dutch oven chili scaled to your meat weight and pantry setup.</p>
       </header>
 
       ${renderRecipeLinkBar({
-        frameworkType: "chili",
         linkedRecipes,
-        linkedRecipeId,
+        activeRecipe,
         canEdit,
+        allowReset: false,
+        justUpdated,
       })}
 
       ${
@@ -841,23 +1023,20 @@
     `;
   }
 
-  function bindChiliEvents(stage, { recipes, linkedRecipeId, canEdit, onSavePresetToRecipe }) {
-    let activeRecipe = linkedRecipeId ? (recipes || []).find((r) => r.id === linkedRecipeId) : null;
-    let cs = {
-      meatLbs: 2,
-      meatType: "ground",
-      thickness: "extra",
-      spiceMode: "jar",
-    };
+  function bindChiliEvents(stage, { recipes, linkedRecipeId, canEdit, onSelectRecipeId, onUpdateRecipe, onSaveAsNewRecipe }) {
+    const linkedRecipes = (recipes || []).filter((r) => r.framework?.type === "chili");
+    let activeRecipe = resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId);
+    let cs = defaultChiliState();
 
-    try {
-      const draft = JSON.parse(localStorage.getItem(CHILI_DRAFT_KEY) || "null");
-      if (draft) cs = { ...cs, ...draft };
-    } catch {
-      /* ignore */
-    }
-    if (activeRecipe?.framework?.type === "chili" && activeRecipe.framework.params) {
+    if (activeRecipe?.framework?.type === "chili" && activeRecipe.framework.params && Object.keys(activeRecipe.framework.params).length) {
       cs = { ...cs, ...activeRecipe.framework.params };
+    } else {
+      try {
+        const draft = JSON.parse(localStorage.getItem(CHILI_DRAFT_KEY) || "null");
+        if (draft) cs = { ...cs, ...draft };
+      } catch {
+        /* ignore */
+      }
     }
 
     const saveDraft = () => {
@@ -920,7 +1099,7 @@
     stage.querySelector("#ch-copy-btn").addEventListener("click", async () => {
       const b = computeChiliBatch(cs);
       const lines = [
-        `Whole-Food Chili (${formatChiliUnit(cs.meatLbs, "lb")} · ${b.bowls} bowls)`,
+        `Chili Batch (${formatChiliUnit(cs.meatLbs, "lb")} · ${b.bowls} bowls)`,
         "",
         ...b.protein.map((i) => `• ${i.name}: ${i.amount}`),
         ...b.spices.map((i) => `• ${i.name}: ${i.amount}`),
@@ -937,20 +1116,25 @@
     });
 
     bindRecipeLinkBar(stage, {
-      frameworkType: "chili",
-      recipes,
-      canEdit,
+      recipes: linkedRecipes,
+      initialRecipe: activeRecipe,
       onPickRecipe: (rec) => {
         activeRecipe = rec;
+        if (onSelectRecipeId) onSelectRecipeId(rec?.id || null);
         if (rec?.framework?.type === "chili" && rec.framework.params) {
-          cs = { ...cs, ...rec.framework.params };
+          cs = { ...defaultChiliState(), ...rec.framework.params };
           update();
           saveDraft();
         }
       },
-      onSavePreset: async (rec) => {
+      onUpdate: async (rec) => {
         if (!rec) return;
-        await onSavePresetToRecipe(rec, { type: "chili", params: cs });
+        const updated = buildChiliUpdatedRecipe(rec, cs);
+        await onUpdateRecipe(updated);
+        activeRecipe = updated;
+      },
+      onSaveAsNew: () => {
+        onSaveAsNewRecipe(buildChiliNewRecipeDraft(cs));
       },
     });
 
@@ -961,28 +1145,44 @@
      Shared Recipe <-> Framework Link Bar
      ======================================================================== */
 
-  function renderRecipeLinkBar({ frameworkType, linkedRecipes, linkedRecipeId, canEdit }) {
-    if (!linkedRecipes.length) return "";
-    const active = linkedRecipes.find((r) => r.id === linkedRecipeId) || null;
+  function renderRecipeLinkBar({ linkedRecipes, activeRecipe, canEdit, allowReset, justUpdated }) {
+    if (!linkedRecipes.length && !canEdit) return "";
+
+    let leftHtml = "";
+    if (!linkedRecipes.length) {
+      leftHtml = `<span class="field-hint" style="margin:0;">No linked recipes yet — save your formula as a new recipe anytime.</span>`;
+    } else if (linkedRecipes.length === 1 && !allowReset) {
+      const only = linkedRecipes[0];
+      leftHtml = `
+        <span class="section-label" style="margin:0;">Linked Recipe:</span>
+        <strong style="font-size:0.95rem;">${escapeHtml(only.title)}</strong>
+        <input type="hidden" id="fw-recipe-select" value="${escapeHtml(only.id)}" />
+      `;
+    } else {
+      leftHtml = `
+        <label for="fw-recipe-select" class="section-label" style="margin:0;">Linked Recipe:</label>
+        <select id="fw-recipe-select" class="sort-select">
+          ${linkedRecipes
+            .map(
+              (r) =>
+                `<option value="${escapeHtml(r.id)}" ${activeRecipe && r.id === activeRecipe.id ? "selected" : ""}>${escapeHtml(r.title)}</option>`
+            )
+            .join("")}
+        </select>
+      `;
+    }
+
     return `
       <div class="fw-link-bar">
-        <div class="fw-link-bar__left">
-          <label for="fw-recipe-select" class="section-label" style="margin:0;">Linked Recipe:</label>
-          <select id="fw-recipe-select" class="sort-select">
-            <option value="">— Default starting values —</option>
-            ${linkedRecipes
-              .map(
-                (r) =>
-                  `<option value="${escapeHtml(r.id)}" ${r.id === linkedRecipeId ? "selected" : ""}>${escapeHtml(r.title)}</option>`
-              )
-              .join("")}
-          </select>
-        </div>
+        <div class="fw-link-bar__left">${leftHtml}</div>
         <div class="fw-link-bar__actions">
-          <a id="fw-view-recipe-link" class="btn btn--ghost btn--sm" href="${active ? `#recipe/${encodeURIComponent(active.id)}` : "#recipes"}" ${active ? "" : "hidden"}>Open Full Recipe →</a>
+          <a id="fw-view-recipe-link" class="btn btn--ghost btn--sm" href="${activeRecipe ? `#recipe/${encodeURIComponent(activeRecipe.id)}` : "#recipes"}" ${activeRecipe ? "" : "hidden"}>Open Full Recipe →</a>
           ${
             canEdit
-              ? `<button type="button" id="fw-save-preset-btn" class="btn btn--sm" ${active ? "" : "hidden"}>Save Values to Recipe</button>`
+              ? `
+                <button type="button" id="fw-update-recipe-btn" class="btn btn--sm" ${activeRecipe ? "" : "hidden"}>${justUpdated ? "Updated ✓" : "Update Recipe"}</button>
+                <button type="button" id="fw-save-new-btn" class="btn btn--primary btn--sm">Save as New Recipe</button>
+              `
               : ""
           }
         </div>
@@ -990,42 +1190,71 @@
     `;
   }
 
-  function bindRecipeLinkBar(stage, { recipes, onPickRecipe, onSavePreset }) {
+  function bindRecipeLinkBar(stage, { recipes, initialRecipe, onPickRecipe, onUpdate, onSaveAsNew }) {
     const sel = stage.querySelector("#fw-recipe-select");
     const link = stage.querySelector("#fw-view-recipe-link");
-    const saveBtn = stage.querySelector("#fw-save-preset-btn");
-    if (!sel) return;
+    const updateBtn = stage.querySelector("#fw-update-recipe-btn");
+    const saveNewBtn = stage.querySelector("#fw-save-new-btn");
+    let current = initialRecipe || null;
 
-    const getSelected = () => (recipes || []).find((r) => r.id === sel.value) || null;
-
-    sel.addEventListener("change", () => {
-      const rec = getSelected();
+    function syncBarUI(rec) {
+      current = rec || null;
       if (link) {
-        link.hidden = !rec;
-        if (rec) link.href = `#recipe/${encodeURIComponent(rec.id)}`;
+        link.hidden = !current;
+        if (current) link.href = `#recipe/${encodeURIComponent(current.id)}`;
       }
-      if (saveBtn) saveBtn.hidden = !rec;
-      onPickRecipe(rec);
-    });
+      if (updateBtn) updateBtn.hidden = !current;
+      if (sel && sel.tagName === "SELECT") {
+        const existingPlaceholder = sel.querySelector("[data-reset-placeholder]");
+        if (current) {
+          if (existingPlaceholder) existingPlaceholder.remove();
+          sel.value = current.id;
+        } else {
+          if (!existingPlaceholder) {
+            const opt = document.createElement("option");
+            opt.value = "";
+            opt.disabled = true;
+            opt.selected = true;
+            opt.dataset.resetPlaceholder = "1";
+            opt.textContent = "— Fresh Defaults —";
+            sel.insertBefore(opt, sel.firstChild);
+          }
+          sel.value = "";
+        }
+      }
+    }
 
-    saveBtn?.addEventListener("click", async () => {
-      const rec = getSelected();
-      if (!rec) return;
-      saveBtn.disabled = true;
-      saveBtn.textContent = "Saving…";
+    if (sel && sel.tagName === "SELECT") {
+      sel.addEventListener("change", () => {
+        const rec = (recipes || []).find((r) => r.id === sel.value) || null;
+        syncBarUI(rec);
+        onPickRecipe(rec);
+      });
+    }
+
+    updateBtn?.addEventListener("click", async () => {
+      if (!current) return;
+      updateBtn.disabled = true;
+      updateBtn.textContent = "Updating…";
       try {
-        await onSavePreset(rec);
-        saveBtn.textContent = "Saved!";
+        await onUpdate(current);
+        updateBtn.textContent = "Updated!";
         setTimeout(() => {
-          saveBtn.disabled = false;
-          saveBtn.textContent = "Save Values to Recipe";
+          updateBtn.disabled = false;
+          updateBtn.textContent = "Update Recipe";
         }, 1800);
       } catch (err) {
-        alert(err?.message || "Could not save starting values to recipe.");
-        saveBtn.disabled = false;
-        saveBtn.textContent = "Save Values to Recipe";
+        alert(err?.message || "Could not update recipe.");
+        updateBtn.disabled = false;
+        updateBtn.textContent = "Update Recipe";
       }
     });
+
+    saveNewBtn?.addEventListener("click", () => {
+      onSaveAsNew();
+    });
+
+    return { setActiveRecipe: syncBarUI };
   }
 
   window.MoserFrameworks = {

@@ -64,7 +64,8 @@
 ## Feature 11: Backups & Restore
 - [x] **Back Up Now (Download JSON)** — 1-click full Firestore snapshot download (`recipes`, `pantry`, `settings`, `weeklyMenu`) on the Admin page
 - [x] **Restore from Backup JSON** — upload any snapshot to merge-restore cleanly via atomic batches
-- [ ] **Automated periodic Google Drive backups** *(options & recommendations documented in review report — awaiting choice before implementing)*
+- [x] **Automated periodic Google Drive backup script** — [`scripts/google-drive-backup.gs`](./scripts/google-drive-backup.gs) (Google Apps Script using public Firestore REST API, keeps latest 4 weekly snapshots, documented in [`README.md`](./README.md))
+- [ ] **Activate weekly trigger in `script.google.com`** *(paste `scripts/google-drive-backup.gs`, run once to approve Drive access, add Sunday 11pm–midnight weekly trigger)*
 
 ## Feature 12: Polish & Household Deployment
 - [x] **PWA installability** — `manifest.webmanifest`, PNG icons, service worker (`sw.js`), mobile safe-area insets, dynamic status-bar color, live GitHub Pages deploy timestamp in footer

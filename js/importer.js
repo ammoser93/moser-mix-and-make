@@ -333,7 +333,7 @@
      Render & Bind (#import)
      ------------------------------------------------------------------------ */
 
-  function renderView({ uiState, canEdit }) {
+  function renderView({ uiState, canEdit, existingRecipes }) {
     const tab = ["text", "json", "bookmarklet"].includes(uiState.tab) ? uiState.tab : "text";
     const draft = uiState.draftRecipe;
     const batch = uiState.draftBatch;
@@ -352,8 +352,8 @@
           : ""
       }
 
-      ${draft ? renderDraftPreview(draft, canEdit) : ""}
-      ${batch && batch.length ? renderBatchPreview(batch, canEdit) : ""}
+      ${draft ? renderDraftPreview(draft, canEdit, existingRecipes) : ""}
+      ${batch && batch.length ? renderBatchPreview(batch, canEdit, existingRecipes) : ""}
 
       <div class="toolbar" ${draft || (batch && batch.length) ? 'style="margin-top:1.75rem;"' : ""}>
         <div class="pill-bar" role="tablist" aria-label="Import method">
@@ -437,7 +437,7 @@
     `;
   }
 
-  function renderBatchPreview(batch, canEdit) {
+  function renderBatchPreview(batch, canEdit, existingRecipes) {
     return `
       <section class="grocery-panel" style="margin-top:1.5rem;">
         <div class="grocery-panel__head">
@@ -465,10 +465,16 @@
                   : r.framework?.type === "chili"
                   ? " · Chili Batch Scaler"
                   : "";
+              const dupMatches = window.MoserRecipeForm?.findSimilarRecipes
+                ? window.MoserRecipeForm.findSimilarRecipes(r.title, existingRecipes || [])
+                : [];
+              const dupHtml = dupMatches.length
+                ? `<span class="dup-badge">${dupMatches[0].kind === "exact" ? "Exists" : "Similar"}: ${escapeHtml(dupMatches[0].recipe.title)}</span>`
+                : "";
               return `
                 <li class="admin-list__row">
                   <div>
-                    <strong>${escapeHtml(r.title)}</strong>
+                    <strong>${escapeHtml(r.title)}</strong> ${dupHtml}
                     <span class="field-hint" style="display:block; margin:0.1rem 0 0;">
                       ${ingCount} ingredients${r.subtitle ? ` · ${escapeHtml(r.subtitle)}` : ""}${fwBadge}
                     </span>
@@ -486,9 +492,23 @@
     `;
   }
 
-  function renderDraftPreview(draft, canEdit) {
+  function renderDraftPreview(draft, canEdit, existingRecipes) {
     const ingCount = (draft.ingredientGroups || []).reduce((s, g) => s + (g.items?.length || 0), 0);
     const stepCount = (draft.instructionGroups || []).reduce((s, g) => s + (g.steps?.length || 0), 0);
+    const dupMatches = window.MoserRecipeForm?.findSimilarRecipes
+      ? window.MoserRecipeForm.findSimilarRecipes(draft.title, existingRecipes || [])
+      : [];
+    const dupHtml = dupMatches.length
+      ? `<div class="dup-warning" role="status" style="margin-bottom:1rem;">
+           <strong>${dupMatches.some((m) => m.kind === "exact") ? "Already in your cookbook:" : "Similar recipe found:"}</strong>
+           ${dupMatches
+             .map(
+               (m) =>
+                 `<a href="#recipe/${encodeURIComponent(m.recipe.id)}" target="_blank" rel="noopener">${escapeHtml(m.recipe.title)}</a>`
+             )
+             .join(", ")}
+         </div>`
+      : "";
 
     return `
       <section class="grocery-panel" style="margin-top:1.5rem;">
@@ -507,6 +527,8 @@
             }
           </div>
         </div>
+
+        ${dupHtml}
 
         <div class="recipe-meta-strip" style="margin-top:0; margin-bottom:1rem;">
           <span><strong>Ingredients:</strong> ${ingCount}</span>
@@ -551,7 +573,7 @@
     `;
   }
 
-  function bindEvents(stage, { uiState, onRerender, onOpenInEditor, onSaveDraft, onBatchImport }) {
+  function bindEvents(stage, { uiState, existingRecipes, onRerender, onOpenInEditor, onSaveDraft, onBatchImport }) {
     const applyNormalizedList = (list) => {
       if (list.length === 1) {
         uiState.draftRecipe = list[0];
@@ -634,11 +656,23 @@
 
     stage.querySelector("#imp-save-now")?.addEventListener("click", async () => {
       if (!uiState.draftRecipe) return;
+      let toSave = { ...uiState.draftRecipe };
+      const slug = toSave.id || window.MoserDB.slugify(toSave.title);
+      const exactExisting = (existingRecipes || []).find((r) => r.id === slug);
+      if (exactExisting) {
+        const ok = window.confirm(
+          `A recipe named "${exactExisting.title}" already exists.\n\nClick OK to save this as a separate new copy (without overwriting the existing recipe), or Cancel to review it in the editor.`
+        );
+        if (!ok) return;
+        toSave.id = window.MoserRecipeForm?.makeUniqueRecipeId
+          ? window.MoserRecipeForm.makeUniqueRecipeId(toSave.title, existingRecipes)
+          : `${slug}-${Date.now().toString(36).slice(-3)}`;
+      }
       const btn = stage.querySelector("#imp-save-now");
       btn.disabled = true;
       btn.textContent = "Saving…";
       try {
-        const saved = await onSaveDraft(uiState.draftRecipe);
+        const saved = await onSaveDraft(toSave);
         clearInputs();
         window.location.hash = `#recipe/${encodeURIComponent(saved.id)}`;
       } catch (err) {

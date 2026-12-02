@@ -36,6 +36,14 @@
 
   let liveUnsubs = [];
   let adminUnsub = null;
+  let activeEditorGuard = null;
+  let lastCommittedHash = window.location.hash || "#home";
+  let suppressNextHashGuard = false;
+
+  function renderUnlessEditing() {
+    if (activeEditorGuard && activeEditorGuard.isDirty()) return;
+    render();
+  }
 
   function isLive() {
     return state.syncMode === "live";
@@ -87,7 +95,7 @@
         markLive();
         state.syncError = null;
         state.recipes = list;
-        render();
+        renderUnlessEditing();
       }, onErr)
     );
 
@@ -95,7 +103,7 @@
       window.MoserDB.subscribeMasterTags((tags) => {
         markLive();
         state.masterTags = tags;
-        render();
+        renderUnlessEditing();
       }, onErr)
     );
 
@@ -106,7 +114,7 @@
           state.weeklyPicks = new Set(menu.recipeIds || []);
         }
         state.checkedGroceryKeys = new Set(menu.checkedGroceryKeys || []);
-        render();
+        renderUnlessEditing();
       }, onErr)
     );
 
@@ -114,7 +122,7 @@
       window.MoserDB.subscribePantry((items) => {
         markLive();
         state.pantry = items;
-        render();
+        renderUnlessEditing();
       }, onErr)
     );
   }
@@ -582,87 +590,11 @@
       .replace(/"/g, "&quot;");
   }
 
-  function renderDishArtwork(kind) {
-    const art = {
-      chicken: `
-        <svg class="menu-card__art" viewBox="0 0 320 200" fill="none" aria-hidden="true">
-          <rect width="320" height="200" fill="var(--bg-subtle)"/>
-          <circle cx="160" cy="104" r="68" fill="var(--bg-surface)" stroke="var(--rule-strong)" stroke-width="2"/>
-          <circle cx="160" cy="104" r="56" stroke="var(--rule)" stroke-width="1.2" stroke-dasharray="3 4"/>
-          <ellipse cx="144" cy="100" rx="30" ry="20" transform="rotate(-14 144 100)" fill="#B86B43" opacity="0.88"/>
-          <ellipse cx="140" cy="96" rx="18" ry="9" transform="rotate(-14 140 96)" fill="#D99B66" opacity="0.7"/>
-          <circle cx="192" cy="88" r="15" fill="#E8C55A" stroke="#C59D31" stroke-width="2"/>
-          <circle cx="192" cy="88" r="10" stroke="#FDFBF7" stroke-width="1.4" stroke-dasharray="4 3"/>
-          <path d="M128 130 C148 122, 178 124, 198 134" stroke="#4F7454" stroke-width="5" stroke-linecap="round"/>
-          <path d="M138 140 C158 132, 182 135, 202 142" stroke="#648B69" stroke-width="4.5" stroke-linecap="round"/>
-          <circle cx="122" cy="116" r="7" fill="#D5A664"/>
-          <circle cx="182" cy="118" r="8" fill="#CCA05E"/>
-        </svg>`,
-      tacos: `
-        <svg class="menu-card__art" viewBox="0 0 320 200" fill="none" aria-hidden="true">
-          <rect width="320" height="200" fill="var(--bg-subtle)"/>
-          <ellipse cx="160" cy="146" rx="92" ry="18" fill="var(--bg-surface)" stroke="var(--rule-strong)" stroke-width="1.8"/>
-          <path d="M92 134 C92 84, 168 84, 168 134 Z" fill="#DDB46D" stroke="#A67C37" stroke-width="2"/>
-          <path d="M102 114 C118 100, 146 100, 158 114" stroke="#537B58" stroke-width="6" stroke-linecap="round"/>
-          <circle cx="124" cy="112" r="4" fill="#B64937"/>
-          <circle cx="142" cy="110" r="4" fill="#B64937"/>
-          <path d="M148 140 C148 88, 228 88, 228 140 Z" fill="#E6C27D" stroke="#A67C37" stroke-width="2"/>
-          <path d="M160 118 C178 102, 204 102, 216 118" stroke="#537B58" stroke-width="6" stroke-linecap="round"/>
-          <path d="M168 122 C182 114, 198 114, 210 122" stroke="#E0A53C" stroke-width="4" stroke-linecap="round"/>
-          <circle cx="184" cy="115" r="4" fill="#B64937"/>
-          <circle cx="198" cy="118" r="3.5" fill="#B64937"/>
-        </svg>`,
-      pasta: `
-        <svg class="menu-card__art" viewBox="0 0 320 200" fill="none" aria-hidden="true">
-          <rect width="320" height="200" fill="var(--bg-subtle)"/>
-          <rect x="74" y="64" width="172" height="84" rx="20" fill="var(--bg-surface)" stroke="var(--rule-strong)" stroke-width="2"/>
-          <rect x="86" y="74" width="148" height="64" rx="14" fill="#B94E38" opacity="0.88"/>
-          <rect x="104" y="88" width="26" height="11" rx="5" transform="rotate(-18 104 88)" fill="#E9CFA0"/>
-          <rect x="142" y="84" width="28" height="11" rx="5" transform="rotate(14 142 84)" fill="#F1DDA9"/>
-          <rect x="180" y="92" width="26" height="11" rx="5" transform="rotate(-12 180 92)" fill="#E9CFA0"/>
-          <rect x="122" y="109" width="28" height="11" rx="5" transform="rotate(8 122 109)" fill="#F1DDA9"/>
-          <rect x="166" y="110" width="26" height="11" rx="5" transform="rotate(-16 166 110)" fill="#E9CFA0"/>
-          <circle cx="136" cy="96" r="12" fill="#FDF8EE" opacity="0.85"/>
-          <circle cx="176" cy="106" r="13" fill="#FDF8EE" opacity="0.85"/>
-          <ellipse cx="158" cy="98" rx="9" ry="5" transform="rotate(-24 158 98)" fill="#4D7452"/>
-          <ellipse cx="166" cy="102" rx="8" ry="4.5" transform="rotate(20 166 102)" fill="#628C67"/>
-        </svg>`,
-      sourdough: `
-        <svg class="menu-card__art" viewBox="0 0 320 200" fill="none" aria-hidden="true">
-          <rect width="320" height="200" fill="var(--bg-subtle)"/>
-          <ellipse cx="160" cy="144" rx="94" ry="18" fill="var(--bg-surface)" stroke="var(--rule-strong)" stroke-width="1.6"/>
-          <path d="M84 132 C84 68, 236 68, 236 132 C236 146, 84 146, 84 132 Z" fill="#B57441" stroke="#854E24" stroke-width="2"/>
-          <path d="M108 104 C132 82, 188 82, 212 104" stroke="#F4E7CF" stroke-width="4" stroke-linecap="round"/>
-          <path d="M126 112 C146 98, 174 98, 194 112" stroke="#854E24" stroke-width="2.5" stroke-linecap="round"/>
-          <circle cx="140" cy="86" r="2.2" fill="#F4E7CF" opacity="0.8"/>
-          <circle cx="160" cy="82" r="2.5" fill="#F4E7CF" opacity="0.8"/>
-          <circle cx="182" cy="87" r="2" fill="#F4E7CF" opacity="0.8"/>
-        </svg>`,
-      pancakes: `
-        <svg class="menu-card__art" viewBox="0 0 320 200" fill="none" aria-hidden="true">
-          <rect width="320" height="200" fill="var(--bg-subtle)"/>
-          <ellipse cx="160" cy="146" rx="88" ry="18" fill="var(--bg-surface)" stroke="var(--rule-strong)" stroke-width="1.8"/>
-          <ellipse cx="160" cy="134" rx="64" ry="15" fill="#C98A49" stroke="#9A642E" stroke-width="1.6"/>
-          <ellipse cx="160" cy="120" rx="62" ry="15" fill="#D49654" stroke="#9A642E" stroke-width="1.6"/>
-          <ellipse cx="160" cy="106" rx="60" ry="15" fill="#DFAA67" stroke="#9A642E" stroke-width="1.6"/>
-          <path d="M138 100 C150 96, 176 96, 184 104 C188 112, 182 126, 178 126 C174 126, 172 114, 166 114 C158 114, 156 122, 150 122 C144 122, 142 110, 138 100 Z" fill="#8C4A27" opacity="0.85"/>
-          <rect x="149" y="92" width="22" height="12" rx="3" fill="#F4DF8F" stroke="#C9AE4F" stroke-width="1.5"/>
-        </svg>`,
-      broccoli: `
-        <svg class="menu-card__art" viewBox="0 0 320 200" fill="none" aria-hidden="true">
-          <rect width="320" height="200" fill="var(--bg-subtle)"/>
-          <circle cx="160" cy="104" r="64" fill="var(--bg-surface)" stroke="var(--rule-strong)" stroke-width="2"/>
-          <path d="M148 118 L142 140 M172 118 L178 138" stroke="#6E946B" stroke-width="7" stroke-linecap="round"/>
-          <circle cx="142" cy="96" r="19" fill="#4B7250"/>
-          <circle cx="164" cy="86" r="21" fill="#58825D"/>
-          <circle cx="182" cy="102" r="18" fill="#466B4B"/>
-          <circle cx="158" cy="110" r="17" fill="#5D8862"/>
-          <circle cx="146" cy="88" r="4" fill="#2E4431" opacity="0.7"/>
-          <circle cx="174" cy="94" r="4.5" fill="#2E4431" opacity="0.7"/>
-          <circle cx="196" cy="126" r="11" fill="#E8C55A" stroke="#C59D31" stroke-width="1.6"/>
-        </svg>`,
-    };
-    return art[kind] || art.chicken;
+  function renderDishArtwork(recipeOrKind) {
+    if (window.MoserDishIcons) {
+      return window.MoserDishIcons.renderIcon(recipeOrKind);
+    }
+    return "";
   }
 
   function spawnPickBurst(originEl) {
@@ -727,6 +659,7 @@
         bindRecipeDetailEvents(stage);
         break;
       case "recipe-new": {
+        if (activeEditorGuard) activeEditorGuard.cleanup();
         const prefill = state.importedDraftForEditor;
         stage.innerHTML =
           banner +
@@ -735,15 +668,18 @@
             isEdit: false,
             canEdit: canEdit(),
           });
-        window.MoserRecipeForm.bindRecipeForm(stage, {
+        activeEditorGuard = window.MoserRecipeForm.bindRecipeForm(stage, {
           recipe: prefill,
           isEdit: false,
           masterTags: state.masterTags,
+          existingRecipes: state.recipes,
           onSaved: (saved) => {
+            activeEditorGuard = null;
             state.importedDraftForEditor = null;
             window.location.hash = `#recipe/${encodeURIComponent(saved.id)}`;
           },
           onDeleted: () => {
+            activeEditorGuard = null;
             state.importedDraftForEditor = null;
             window.location.hash = "#recipes";
           },
@@ -751,6 +687,7 @@
         break;
       }
       case "recipe-edit": {
+        if (activeEditorGuard) activeEditorGuard.cleanup();
         const existing = state.recipes.find((r) => r.id === state.recipeId) || null;
         stage.innerHTML =
           banner +
@@ -759,14 +696,17 @@
             isEdit: Boolean(existing),
             canEdit: canEdit(),
           });
-        window.MoserRecipeForm.bindRecipeForm(stage, {
+        activeEditorGuard = window.MoserRecipeForm.bindRecipeForm(stage, {
           recipe: existing,
           isEdit: Boolean(existing),
           masterTags: state.masterTags,
+          existingRecipes: state.recipes,
           onSaved: (saved) => {
+            activeEditorGuard = null;
             window.location.hash = `#recipe/${encodeURIComponent(saved.id)}`;
           },
           onDeleted: () => {
+            activeEditorGuard = null;
             window.location.hash = "#recipes";
           },
         });
@@ -875,9 +815,11 @@
           window.MoserImporter.renderView({
             uiState: state.importerUI,
             canEdit: canEdit(),
+            existingRecipes: state.recipes,
           });
         window.MoserImporter.bindEvents(stage, {
           uiState: state.importerUI,
+          existingRecipes: state.recipes,
           onRerender: () => render(),
           onOpenInEditor: (draft) => {
             state.importedDraftForEditor = draft;
@@ -1101,7 +1043,7 @@
                   const primaryTag = getRecipeTags(r)[0] || "Recipe";
                   const mediaHtml = r.imageUrl
                     ? `<img class="menu-card__art" src="${escapeHtml(r.imageUrl)}" alt="${escapeHtml(r.title)}" style="object-fit:cover;" />`
-                    : renderDishArtwork(r.illustration);
+                    : renderDishArtwork(r);
                   return `
                     <article class="menu-card ${picked ? "is-picked" : ""}" data-menu-card="${escapeHtml(r.id)}">
                       <div class="menu-card__media">
@@ -1682,6 +1624,27 @@
      ------------------------------------------------------------------------ */
 
   function handleRouteChange() {
+    if (suppressNextHashGuard) {
+      suppressNextHashGuard = false;
+      return;
+    }
+
+    const nextHash = window.location.hash || "#home";
+    if (activeEditorGuard && activeEditorGuard.isDirty() && nextHash !== lastCommittedHash) {
+      const leave = window.confirm("You have unsaved recipe changes. Leave without saving?");
+      if (!leave) {
+        suppressNextHashGuard = true;
+        window.location.hash = lastCommittedHash;
+        return;
+      }
+    }
+
+    if (activeEditorGuard) {
+      activeEditorGuard.cleanup();
+      activeEditorGuard = null;
+    }
+
+    lastCommittedHash = nextHash;
     const parsed = parseHash();
     if (state.route === "recipe" && parsed.route !== "recipe") {
       releaseWakeLock();

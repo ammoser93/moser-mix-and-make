@@ -65,17 +65,16 @@
 - [x] **Back Up Now (Download JSON)** — 1-click full Firestore snapshot download (`recipes`, `pantry`, `settings`, `weeklyMenu`) on the Admin page
 - [x] **Restore from Backup JSON** — upload any snapshot to merge-restore cleanly via atomic batches
 - [x] **Automated periodic Google Drive backup script** — [`scripts/google-drive-backup.gs`](./scripts/google-drive-backup.gs) (Google Apps Script using public Firestore REST API, keeps latest 4 weekly snapshots, documented in [`README.md`](./README.md))
-- [ ] **Activate weekly trigger in `script.google.com`** *(paste `scripts/google-drive-backup.gs`, run once to approve Drive access, add Sunday 11pm–midnight weekly trigger)*
+- [x] **Activate weekly trigger in `script.google.com`** *(pasted `scripts/google-drive-backup.gs`, ran test backup, and enabled Sunday 11pm–midnight weekly trigger)*
 
 ## Feature 12: Polish & Household Deployment
 - [x] **PWA installability** — `manifest.webmanifest`, PNG icons, service worker (`sw.js`), mobile safe-area insets, dynamic status-bar color, live GitHub Pages deploy timestamp in footer
 - [x] **Tested on both phones** *(additional tablet/device testing ongoing as you use it)*
 
 ## Feature 13: Follow Up
-- [ ] **Menu dish icons** — after the majority of recipes are in, create icons for the pictures on the menu
-- [ ] **Cook From "Use Soon"** — add a filter / quick view (on Pantry and/or Recipes) that highlights recipes using any ingredient currently flagged `Use Soon` in Pantry & Freezer, showing which `Use Soon` items each matching recipe helps use up (reusing our whole-word pantry matcher)
+- [x] **Menu dish icons** — 16 kid-friendly Kindle SVG icons (`js/dish-icons.js`) with smart auto-matching and visual Recipe Editor picker *(easy to add more later once all recipes are in)*
 - [ ] **Recipe source tags** — add tags for who each recipe came from (e.g., `Grandma Laura`, `Grandma Vickie`)
-- [ ] **Add a duplicate checker and validation** - Warn against adding a receipe that is similar to what we already have. Explore data validation within the recipe editor
+- [x] **Duplicate checker & editor validation** — live similar/duplicate recipe warnings in Recipe Editor & Importer, same-ID overwrite guard (`-2`, `-3`), photo/1 MB Firestore size guard, and unsaved-changes leave confirmation
 
 ## Feature 14: Future Cooking Frameworks
 - [ ] **Pizza Dough Batch Scaler** — pick number of pizzas (1–8), crust size (10"/12"/14"), and blend (`50/50 Fresh-Milled`, `100% AP`, or `Sourdough Discard`) to output exact gram weights & par-bake freezer notes

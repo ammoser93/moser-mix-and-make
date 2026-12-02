@@ -182,6 +182,7 @@
       subtitle: String(recipe.subtitle || "").trim(),
       tags,
       showOnMenu: Boolean(recipe.showOnMenu),
+      illustration: String(recipe.illustration || "").trim(),
       imageUrl: String(recipe.imageUrl || "").trim(),
       framework:
         recipe.framework && recipe.framework.type

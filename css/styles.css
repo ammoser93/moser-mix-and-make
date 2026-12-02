@@ -2579,6 +2579,109 @@ button {
   color: var(--ink-muted);
 }
 
+/* Menu Dish Icon Picker (Recipe Editor) */
+.icon-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 0.5rem;
+}
+
+.icon-pick-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.35rem;
+  background-color: var(--bg-page);
+  border: 1.5px solid var(--rule);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.icon-pick-btn:hover {
+  border-color: var(--ink-muted);
+}
+
+.icon-pick-btn.is-selected {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+
+.icon-pick-btn__thumb {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 4px;
+  overflow: hidden;
+  display: block;
+}
+
+.icon-pick-btn__thumb svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.icon-pick-btn__auto {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  background-color: var(--bg-subtle);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.icon-pick-btn__label {
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  text-align: center;
+  line-height: 1.2;
+}
+
+.icon-pick-btn.is-selected .icon-pick-btn__label {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Duplicate / Similar Recipe Warning */
+.dup-warning {
+  margin-top: 0.45rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--status-low);
+  background-color: var(--status-low-bg);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.dup-warning a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dup-badge {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background-color: var(--status-low-bg);
+  color: var(--status-low);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .menu-card.just-picked,
   .menu-card.is-picked .menu-card__stamp,

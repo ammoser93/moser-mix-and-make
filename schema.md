@@ -77,6 +77,10 @@ Matches the household Google Drive template (**Title → Ingredients → Instruc
   },
 
   "imageUrl": "",
+  "framework": {
+    "type": "chili",
+    "params": { "meatLbs": 2, "meatType": "ground", "thickness": "extra", "spiceMode": "jar" }
+  },
   "createdAt": "2026-11-25T00:00:00Z",
   "updatedAt": "2026-11-25T00:00:00Z"
 }
@@ -138,19 +142,26 @@ Shared across the household so when kids tap meals on a tablet/phone, everyone s
 
 ---
 
-## 4. Collection: `pantry/{itemId}` *(Phase 7)*
+## 4. Collection: `pantry/{itemId}` *(Feature 7)*
 
 ```json
 {
-  "id": "ground-beef-85-15",
-  "name": "Ground Beef (85/15)",
+  "id": "freezer-beef-ground-2-lb",
+  "name": "Beef Ground",
   "location": "Freezer",
-  "qty": "2.5 lb",
+  "qty": 5,
+  "unit": "2 lb",
   "status": "ok",
-  "updatedAt": "2026-11-25T00:00:00Z"
+  "useSoon": false,
+  "toMake": false,
+  "notes": "",
+  "updatedAt": "2026-11-28T00:00:00Z"
 }
 ```
-- `status`: `"ok"` (`In Stock`) | `"low"` (`Running Low`) | `"out"` (`Out`).
+- `status`: `"ok"` (`In Stock`) | `"low"` (`Low`) | `"out"` (`Out`).
+- `qty`: numeric count (`+` / `−` quick-step buttons in the UI).
+- `useSoon`: boolean flag for items that need to be used up soon.
+- `toMake`: boolean flag for homemade staples/batches that need to be made or restocked.
 
 ---
 

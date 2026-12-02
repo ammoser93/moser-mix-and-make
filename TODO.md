@@ -12,59 +12,73 @@
 
 ## Feature 2: Kindle E-Reader Theme & Starter Shell
 - [x] **Draft `design.md`** defining the Kindle e-reader aesthetic (Paper/Sepia/Night palettes, `Literata` + `Inter` typography, `Aa` display settings, custom `M` monogram icon, and kitchen ergonomics)
-- [x] **Build navigation & multi-page layout prototype** (HTML/CSS/JS) with Home, Menu preview, Recipes, Pantry, Frameworks, and Import views
-- [x] **Refine e-reader shell** — remove literal book/chapter wording, fix `Aa` text size scaling, add `M` monogram icon, and build interactive Weekly Menu preview
+- [x] **Build navigation & multi-page layout prototype** (HTML/CSS/JS)
+- [x] **Refine e-reader shell** — Home view, fixed `Aa` text size scaling, `M` monogram icon, and Weekly Menu preview
 - [x] **Final theme sign-off** *(v0.2 recorded in `design.md`)*
 
 ## Feature 3: Recipe Format & Google Drive Reference
 - [x] **Pull and review existing recipes from Google Drive** — inspected template + 6 sample recipes across 30 root `"Recipe: ..."` docs
-- [x] **Finalize the household recipe format / data schema** — documented in `schema.md` (`tags[]`, `showOnMenu` boolean, `ingredientGroups`, `instructionGroups` with sub-steps, optional `meta`, `settings/tags`, and backup-first mass-update workflow) and updated the prototype to match
+- [x] **Finalize the household recipe format / data schema** — documented in `schema.md` (`tags[]`, `showOnMenu`, `ingredientGroups`, `instructionGroups` with sub-steps, optional `meta`, `framework` link, `settings/tags`)
 
 ## Feature 4: Firebase Backend & Household Security
 - [x] **Create Firebase project (`moser-mix-and-make`)** with Firestore and Google Sign-In enabled
 - [x] **Finalize simplified Security Rules** (`firestore.rules` & `storage.rules`: public read-only, verified Google `admins/{email}` write access, zero personal emails in Git)
 - [x] **Wire up Firebase SDK and JS data layer** (`js/firebase-config.js`, `js/db.js`, Google-only sign-in modal & live public-read / admin-write Firestore sync)
-- [x] **Disable Email/Password, create `admins` docs, publish `firestore.rules`, and verify live sync**
+- [x] **Verify live sign-in & sync + local dev server (`serve.cmd`)**
 
 ## Feature 5: Recipe Book
 - [x] **Recipe library view** (browse, search, sort by name/date added/recently updated, filter by tags — live from Firestore)
-- [x] **Distraction-free cooking / reading view** (checkable ingredients/steps, Screen Wake Lock toggle, Edit button for admins, dish photo header)
-- [x] **Add & edit recipe forms** (`js/recipe-form.js`) with sticky Save/Cancel bar, **tag-chip autocomplete input** (`settings/tags` + create new), photo upload/compression, grouped ingredients & instructions, nested sub-steps, and safe bottom Delete button
+- [x] **Distraction-free cooking / reading view** (checkable ingredients/steps, Screen Wake Lock toggle, Edit button for admins, dish photo header, linked Calculator button)
+- [x] **Add & edit recipe forms** (`js/recipe-form.js`) with sticky Save/Cancel bar, **tag-chip autocomplete input**, photo upload/compression, grouped ingredients & instructions, nested sub-steps, optional linked framework, and safe bottom Delete button
 - [x] **Export, parse, & import all 30 root `"Recipe: ..."` Google Drive docs** into Firebase
 
 ## Feature 6: Weekly Family Menu & Shopping List
-- [ ] **Kid-friendly visual Menu page** showing `showOnMenu: true` recipes with photos *(next up)*
-- [ ] Playful selection animation & weekly pick state saved to Firebase so the whole household sees what was chosen
-- [ ] Auto-generated combined ingredient / grocery list from all selected meals for the week (with pantry cross-check & weekly reset)
+- [x] **Kid-friendly visual Menu page** showing `showOnMenu: true` recipes with photos/illustrations and celebratory pick animation
+- [x] **Shared weekly pick & grocery check-off state synced to Firebase** (`weeklyMenu/current`)
+- [x] **Auto-generated combined Weekly Ingredient List** with **Pantry/Freezer cross-check badges** (`In Pantry`, `Use Soon`, `Out`), **Copy List**, and **Clear / Reset Week**
 
 ## Feature 7: Pantry & Freezer Inventory
-- [ ] Pantry & freezer inventory view (organized by location: Pantry, Freezer, Fridge, Spices, etc.)
-- [ ] Quick add, update quantity/status, and mark items low or out
-- [ ] Cross-reference pantry items with Weekly Menu grocery list and interactive frameworks
+- [x] **Pantry & Freezer view** (`js/pantry.js`) organized by location (`Pantry`, `Freezer`, `Fridge`, `Spices`) with search and quick filters (`Use Soon`, `To Make`, `Low / Out`)
+- [x] **Quick `− / +` quantity steppers**, 1-tap **Use Soon** & **To Make** toggles, status cycling, and full **Add / Edit / Delete** inline editor synced to Firebase
+- [x] **Exported 89 starter items from `2 - Pantry` Google Sheet** into `import/pantry-import.json` + 1-click **Import JSON** button on Pantry page
+- [x] **Imported starting Pantry & Freezer list into Firebase** — Feature 7 complete!
 
 ## Feature 8: Interactive Cooking Frameworks
-- [ ] Frameworks hub page using the shared e-reader theme
-- [ ] Sourdough calculator page
-- [ ] Scalable chili framework (dynamically scales ratios based on available meat)
-- [ ] Reusable page pattern for adding more interactive frameworks later
+- [x] **Frameworks hub & extensible registry** (`js/frameworks.js`) in the shared Kindle e-reader theme
+- [x] **Sourdough Baker's Calculator** (`#framework/sourdough`) — ported from `SourdoughBakingCalculator` (multi-flour auto-balancing to 100%, bidirectional `%`/`g` editing, inclusions, editable total weight, `×½`/`×2`, copy summary)
+- [x] **Chili Batch Scaler** (`#framework/chili`) — ported from `chili_batch_scaler.html` (1–6 lb meat slider, Raw Ground Beef vs. Leftover Roast, Extra Thick vs. Standard, Pint-Jar Blend vs. Individual Spices, live freezer-meat hint, copy batch) + generated `import/whole-food-chili-recipe.json`
+- [x] **Recipe ↔ Framework linking** — link any recipe to a framework, launch straight into the calculator from the recipe (`Open in Calculator →`), or load/save starting values inside the calculator
 
-## Feature 9: Photo-to-Recipe Importer
-- [ ] Image upload / mobile camera capture UI
-- [ ] Convert recipe photos into our structured recipe format
-- [ ] Review & tweak extracted recipe before saving to the recipe book
+## Feature 9: No-AI Recipe Importer (Bookmarklet, Text & JSON)
+- [x] **1-Click Browser Bookmarklet ("Send to Mix & Make")** (`js/importer.js`) — runs inside any recipe website's own tab (bypassing CORS & Cloudflare), extracts Schema.org JSON-LD + WPRM groups, and opens `#import` with the full recipe preview ready to review or save
+- [x] **Plain-text recipe parser** (`js/importer.js`) — paste any recipe text, preview extracted ingredients & steps, open directly in the Recipe Editor, or save straight to Firebase
+- [x] **Single & batch JSON file importer** — preview Moser Mix & Make recipe JSON bundles before importing (removed duplicate Import JSON button from Recipes page)
+- [x] *(Dropped web-side photo OCR & CORS-proxy URL fetching; handwritten recipe cards handled directly via agent chat + bulk scanning workflow ideas documented in review report)*
 
 ## Feature 10: Admin Page
-- [ ] Admin page restricted to authorized editors in `admins/{email}` (enforced via Firebase Auth + Firestore Security Rules)
-- [ ] Editor allowlist management (add/remove authorized Google emails)
-- [ ] **Master tag manager** (add, rename, merge, or prune tags in `settings/tags` and sync affected recipes)
-- [ ] Kitchen & app management tools (reset weekly menu, manage pantry locations, 1-click JSON export/backup, and additional admin tools as needs emerge)
+- [x] **Admin page** (`#admin`, `js/admin.js`) restricted to authorized editors in `admins/{email}`
+- [x] **Master Tag Manager** — add, rename/merge (atomic batch across all recipes), and delete tags in `settings/tags`
+- [x] **Authorized Editors Manager** — add/remove authorized Google emails in `admins/{email}` with self-lockout safeguard
+- [x] **Weekly Menu Reset** button
 
-## Feature 11: Automated Backups to Google Drive
-- [ ] Periodic scheduled backup job that exports Firestore data (`recipes`, `pantry`, `settings`, `weeklyMenu`) to a timestamped JSON file
-- [ ] Automatically upload and archive backup snapshots to a dedicated Google Drive folder (with retention/rotation so Drive stays tidy)
-- [ ] Optional manual "Back up now" trigger & restore-from-JSON workflow
+## Feature 11: Backups & Restore
+- [x] **Back Up Now (Download JSON)** — 1-click full Firestore snapshot download (`recipes`, `pantry`, `settings`, `weeklyMenu`) on the Admin page
+- [x] **Restore from Backup JSON** — upload any snapshot to merge-restore cleanly via atomic batches
+- [x] **Automated periodic Google Drive backup script** — [`scripts/google-drive-backup.gs`](./scripts/google-drive-backup.gs) (Google Apps Script using public Firestore REST API, keeps latest 4 weekly snapshots, documented in [`README.md`](./README.md))
+- [x] **Activate weekly trigger in `script.google.com`** *(pasted `scripts/google-drive-backup.gs`, ran test backup, and enabled Sunday 11pm–midnight weekly trigger)*
 
 ## Feature 12: Polish & Household Deployment
-- [x] **PWA installability** — `manifest.webmanifest` (`short_name: "Mix & Make"`), iOS/Android PNG icons, service worker (`sw.js`), mobile safe-area insets, and dynamic status-bar theme color
-- [ ] Responsive layout polish for phones, tablets, and kitchen counters
-- [ ] Deploy over HTTPS for household access & phone installation (Firebase Hosting)
+- [x] **PWA installability** — `manifest.webmanifest`, PNG icons, service worker (`sw.js`), mobile safe-area insets, dynamic status-bar color, live GitHub Pages deploy timestamp in footer
+- [x] **Tested on both phones** *(additional tablet/device testing ongoing as you use it)*
+
+## Feature 13: Follow Up
+- [x] **Menu dish icons** — 16 kid-friendly Kindle SVG icons (`js/dish-icons.js`) with smart auto-matching and visual Recipe Editor picker *(easy to add more later once all recipes are in)*
+- [ ] **Recipe source tags** — add tags for who each recipe came from (e.g., `Grandma Laura`, `Grandma Vickie`)
+- [x] **Duplicate checker & editor validation** — live similar/duplicate recipe warnings in Recipe Editor & Importer, same-ID overwrite guard (`-2`, `-3`), photo/1 MB Firestore size guard, and unsaved-changes leave confirmation
+
+## Feature 14: Future Cooking Frameworks
+- [ ] **Pizza Dough Batch Scaler** — pick number of pizzas (1–8), crust size (10"/12"/14"), and blend (`50/50 Fresh-Milled`, `100% AP`, or `Sourdough Discard`) to output exact gram weights & par-bake freezer notes
+- [ ] **Pickle & Brine Ratio Calculator** — pick jar count/size (pints/quarts) + brine style (refrigerator dill, pickled red onions, cowboy candy) to calculate exact water, vinegar, salt, and sugar ratios
+- [ ] **Pan / Sheet-Pan Roast & Soup Base Builder** — pick meat/veggie weight on hand to scale stock, aromatics, seasoning, and roasting time/temp
+- [ ] **Bulk Spice Jar Refill Scaler** — pick jar size (`4 oz`, `8 oz`, `16 oz pint`) for Taco Seasoning, Rib Rub, Fajita Mix, or Chili Blend to scale exact cup/Tbsp amounts to fill the jar cleanly
+- [ ] **Fresh-Milled Grain / Flour Converter** — convert volume cup recipes to gram weights + hydration adjustment for fresh-milled wheat berries

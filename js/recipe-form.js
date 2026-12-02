@@ -57,7 +57,96 @@
       .filter(Boolean);
   }
 
-  function compressImageFile(file, maxWidth = 720, quality = 0.78) {
+  const MAX_IMAGE_DATA_BYTES = 700 * 1024; // 700 KB safe cap for inline base64 images
+  const MAX_DOC_BYTES = 950 * 1024; // Safe cap under Firestore's 1 MiB document limit
+
+  const TITLE_STOP_WORDS = new Set([
+    "the", "a", "an", "and", "or", "of", "with", "for", "in", "on", "to", "my", "our",
+    "best", "easy", "simple", "quick", "homemade", "classic", "favorite", "recipe", "recipes",
+    "mom", "moms", "grandma", "grandmas", "style", "super", "ultimate", "perfect",
+  ]);
+
+  function stemTitleWord(word) {
+    if (word.length <= 3) return word;
+    if (word.endsWith("ies") && word.length > 4) return word.slice(0, -3) + "y";
+    if (/(ches|shes|sses|xes|zes|oes)$/.test(word) && word.length > 5) return word.slice(0, -2);
+    if (word.endsWith("s") && !word.endsWith("ss") && !word.endsWith("us")) return word.slice(0, -1);
+    return word;
+  }
+
+  function normalizeTitleTokens(title) {
+    const stripped = String(title || "")
+      .toLowerCase()
+      .replace(/['’]/g, "")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+    const allWords = stripped ? stripped.split(" ").map(stemTitleWord) : [];
+    const sigWords = allWords.filter((w) => w.length >= 2 && !TITLE_STOP_WORDS.has(w));
+    return { stripped, sigSet: new Set(sigWords.length ? sigWords : allWords) };
+  }
+
+  function findSimilarRecipes(title, existingRecipes, excludeId = "") {
+    const cleanTitle = String(title || "").trim();
+    if (!cleanTitle || !Array.isArray(existingRecipes) || !existingRecipes.length) return [];
+
+    const slug = window.MoserDB?.slugify
+      ? window.MoserDB.slugify(cleanTitle)
+      : cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const a = normalizeTitleTokens(cleanTitle);
+    const hits = [];
+
+    for (const r of existingRecipes) {
+      if (!r || (excludeId && r.id === excludeId)) continue;
+      const b = normalizeTitleTokens(r.title);
+      if (!b.stripped) continue;
+
+      if ((slug && r.id === slug) || a.stripped === b.stripped) {
+        hits.push({ recipe: r, kind: "exact", score: 1 });
+        continue;
+      }
+
+      let overlap = 0;
+      for (const w of a.sigSet) {
+        if (b.sigSet.has(w)) overlap++;
+      }
+      const minLen = Math.min(a.sigSet.size, b.sigSet.size);
+      const ratio = minLen > 0 ? overlap / minLen : 0;
+
+      const shorter = a.stripped.length <= b.stripped.length ? a.stripped : b.stripped;
+      const longer = a.stripped.length > b.stripped.length ? a.stripped : b.stripped;
+      const isSub = shorter.length >= 6 && longer.includes(shorter);
+
+      const singleStrongWord =
+        minLen === 1 && overlap === 1 && [...a.sigSet].some((w) => b.sigSet.has(w) && w.length >= 5);
+
+      if ((overlap >= 2 && ratio >= 0.6) || singleStrongWord || isSub) {
+        hits.push({
+          recipe: r,
+          kind: "similar",
+          score: isSub ? Math.max(ratio, 0.85) : ratio,
+        });
+      }
+    }
+
+    hits.sort((x, y) => {
+      if (x.kind !== y.kind) return x.kind === "exact" ? -1 : 1;
+      return y.score - x.score;
+    });
+    return hits.slice(0, 3);
+  }
+
+  function makeUniqueRecipeId(title, existingRecipes) {
+    const base = window.MoserDB?.slugify
+      ? window.MoserDB.slugify(title)
+      : String(title || "recipe").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const used = new Set((existingRecipes || []).map((r) => r.id));
+    if (!used.has(base)) return base;
+    let n = 2;
+    while (used.has(`${base}-${n}`)) n++;
+    return `${base}-${n}`;
+  }
+
+  function compressImageFile(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error("Could not read image file."));
@@ -65,15 +154,32 @@
         const img = new Image();
         img.onerror = () => reject(new Error("Selected file is not a valid image."));
         img.onload = () => {
-          const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-          const w = Math.max(1, Math.round(img.width * scale));
-          const h = Math.max(1, Math.round(img.height * scale));
-          const canvas = document.createElement("canvas");
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0, w, h);
-          resolve(canvas.toDataURL("image/jpeg", quality));
+          const attempts = [
+            { maxWidth: 720, quality: 0.78 },
+            { maxWidth: 560, quality: 0.62 },
+            { maxWidth: 440, quality: 0.5 },
+          ];
+          let out = "";
+          for (const { maxWidth, quality } of attempts) {
+            const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+            out = canvas.toDataURL("image/jpeg", quality);
+            if (out.length <= 450 * 1024) break;
+          }
+          if (out.length > MAX_IMAGE_DATA_BYTES) {
+            reject(
+              new Error(
+                "That photo is still too large for Firestore's 1 MB document limit. Try a smaller photo or paste an image URL instead."
+              )
+            );
+            return;
+          }
+          resolve(out);
         };
         img.src = reader.result;
       };
@@ -132,6 +238,7 @@
             <span>Recipe Title *</span>
             <input type="text" id="rf-title" class="field-input field-input--serif" value="${escapeHtml(r.title)}" placeholder="e.g. Grandma Moser Spaghetti" required />
           </label>
+          <div id="rf-dup-warn" class="dup-warning" role="status" hidden></div>
 
           <label class="field-label">
             <span>Short Description <span class="field-opt">(optional)</span></span>
@@ -167,9 +274,9 @@
           </div>
         </div>
 
-        <!-- Photo (Upload or URL) -->
+        <!-- Photo (Upload or URL) & Menu Dish Icon -->
         <div class="form-section">
-          <span class="field-label"><span>Dish Photo <span class="field-opt">(optional — shown on Weekly Menu cards)</span></span></span>
+          <span class="field-label"><span>Dish Photo &amp; Menu Icon <span class="field-opt">(shown on Weekly Menu cards)</span></span></span>
           <div class="photo-picker">
             <div class="photo-picker__preview" id="rf-photo-preview" ${r.imageUrl ? "" : "hidden"}>
               <img id="rf-photo-img" src="${escapeHtml(r.imageUrl)}" alt="Recipe preview" />
@@ -183,6 +290,29 @@
               <input type="url" id="rf-image-url" class="field-input" value="${escapeHtml(r.imageUrl)}" placeholder="…or paste an image URL" />
             </div>
           </div>
+
+          ${
+            window.MoserDishIcons
+              ? `<details class="form-details" style="margin-top:0.85rem;" ${r.illustration ? "open" : ""}>
+                   <summary>Menu Dish Icon <span class="field-opt" id="rf-icon-summary">(${r.illustration ? escapeHtml(window.MoserDishIcons.ICONS.find((i) => i.id === r.illustration)?.label || r.illustration) : "Auto from title"})</span></summary>
+                   <p class="field-hint" style="margin:0.5rem 0 0.65rem;">Used on Weekly Menu cards whenever no dish photo is uploaded.</p>
+                   <input type="hidden" id="rf-illustration" value="${escapeHtml(r.illustration || "")}" />
+                   <div class="icon-picker-grid" id="rf-icon-grid">
+                     <button type="button" class="icon-pick-btn ${!r.illustration ? "is-selected" : ""}" data-pick-icon="" data-pick-label="Auto from title">
+                       <span class="icon-pick-btn__auto">Auto</span>
+                       <span class="icon-pick-btn__label">Auto</span>
+                     </button>
+                     ${window.MoserDishIcons.ICONS.map(
+                       (ic) => `
+                         <button type="button" class="icon-pick-btn ${r.illustration === ic.id ? "is-selected" : ""}" data-pick-icon="${escapeHtml(ic.id)}" data-pick-label="${escapeHtml(ic.label)}">
+                           <span class="icon-pick-btn__thumb">${ic.svg}</span>
+                           <span class="icon-pick-btn__label">${escapeHtml(ic.label)}</span>
+                         </button>`
+                     ).join("")}
+                   </div>
+                 </details>`
+              : ""
+          }
         </div>
 
         <!-- Ingredients -->
@@ -216,9 +346,9 @@
           </label>
         </div>
 
-        <!-- Optional Metadata -->
-        <details class="form-details" ${hasMeta ? "open" : ""}>
-          <summary>Optional Details (Prep / Cook Time, Yield, Source)</summary>
+        <!-- Optional Metadata & Linked Framework -->
+        <details class="form-details" ${hasMeta || r.framework?.type ? "open" : ""}>
+          <summary>Optional Details (Time, Yield, Source, Linked Framework)</summary>
           <div class="form-grid-3">
             <label class="field-label">
               <span>Prep Time</span>
@@ -233,14 +363,22 @@
               <input type="text" id="rf-yield" class="field-input" value="${escapeHtml(meta.yield)}" placeholder="e.g. 4 servings" />
             </label>
           </div>
-          <div class="form-grid-2" style="margin-top:0.75rem;">
+          <div class="form-grid-3" style="margin-top:0.75rem;">
             <label class="field-label">
               <span>Source Name</span>
-              <input type="text" id="rf-source-name" class="field-input" value="${escapeHtml(meta.sourceName)}" placeholder="e.g. Grandma Moser / Blog Name" />
+              <input type="text" id="rf-source-name" class="field-input" value="${escapeHtml(meta.sourceName)}" placeholder="e.g. Grandma Moser / Blog" />
             </label>
             <label class="field-label">
               <span>Source URL</span>
               <input type="url" id="rf-source-url" class="field-input" value="${escapeHtml(meta.sourceUrl)}" placeholder="https://…" />
+            </label>
+            <label class="field-label">
+              <span>Linked Framework</span>
+              <select id="rf-framework-type" class="field-input">
+                <option value="">None</option>
+                <option value="sourdough" ${r.framework?.type === "sourdough" ? "selected" : ""}>Sourdough Baker's Calculator</option>
+                <option value="chili" ${r.framework?.type === "chili" ? "selected" : ""}>Chili Batch Scaler</option>
+              </select>
             </label>
           </div>
         </details>
@@ -308,9 +446,51 @@
     `;
   }
 
-  function bindRecipeForm(stage, { recipe, isEdit, masterTags, onSaved, onDeleted }) {
+  function bindRecipeForm(stage, { recipe, isEdit, masterTags, existingRecipes, onSaved, onDeleted }) {
     const form = stage.querySelector("#recipe-editor-form");
-    if (!form) return;
+    if (!form) return { isDirty: () => false, markClean: () => {}, cleanup: () => {} };
+
+    /* --- Unsaved Changes Guard --- */
+    let dirty = false;
+    const markDirty = () => {
+      dirty = true;
+    };
+    const onBeforeUnload = (e) => {
+      if (!dirty) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    form.addEventListener("input", markDirty);
+    form.addEventListener("change", markDirty);
+
+    /* --- Live Similar / Duplicate Recipe Warning --- */
+    const titleInput = stage.querySelector("#rf-title");
+    const dupWarnEl = stage.querySelector("#rf-dup-warn");
+    const updateDupWarning = () => {
+      if (!dupWarnEl) return;
+      const matches = findSimilarRecipes(titleInput.value, existingRecipes || [], isEdit ? recipe?.id : "");
+      if (!matches.length) {
+        dupWarnEl.hidden = true;
+        dupWarnEl.innerHTML = "";
+        return;
+      }
+      const hasExact = matches.some((m) => m.kind === "exact");
+      const links = matches
+        .map(
+          (m) =>
+            `<a href="#recipe/${encodeURIComponent(m.recipe.id)}" target="_blank" rel="noopener">${escapeHtml(m.recipe.title)}</a>`
+        )
+        .join(", ");
+      dupWarnEl.innerHTML = hasExact
+        ? `<strong>Already in your cookbook:</strong> ${links}. ${
+            isEdit ? "" : "Saving will ask before creating a separate copy so nothing gets overwritten."
+          }`
+        : `<strong>Similar recipe${matches.length === 1 ? "" : "s"} found:</strong> ${links} <span class="field-opt">(opens in new tab)</span>`;
+      dupWarnEl.hidden = false;
+    };
+    titleInput?.addEventListener("input", updateDupWarning);
+    updateDupWarning();
 
     /* --- Tag-Chip Autocomplete --- */
     const selectedTags = [...(recipe?.tags || [])];
@@ -339,6 +519,7 @@
       const canonical = existing || clean;
       if (!selectedTags.some((t) => t.toLowerCase() === canonical.toLowerCase())) {
         selectedTags.push(canonical);
+        markDirty();
       }
       if (!existing) allSuggestions.push(canonical);
       tagInput.value = "";
@@ -385,7 +566,10 @@
       const btn = e.target.closest("[data-remove-tag]");
       if (!btn) return;
       const idx = selectedTags.indexOf(btn.dataset.removeTag);
-      if (idx >= 0) selectedTags.splice(idx, 1);
+      if (idx >= 0) {
+        selectedTags.splice(idx, 1);
+        markDirty();
+      }
       renderChips();
       renderTagDropdown();
     });
@@ -455,16 +639,27 @@
         const compressed = await compressImageFile(file);
         imageUrlInput.value = compressed;
         syncPhotoPreview(compressed);
+        markDirty();
       } catch (err) {
         showErr(err?.message || "Could not process photo.");
       }
     });
 
-    imageUrlInput?.addEventListener("input", () => syncPhotoPreview(imageUrlInput.value));
+    imageUrlInput?.addEventListener("input", () => {
+      const val = imageUrlInput.value.trim();
+      if (val.length > MAX_IMAGE_DATA_BYTES) {
+        showErr("That image is too large for Firebase's 1 MB limit. Upload it via 'Upload / Snap Photo' to compress it, or use a web image URL.");
+      } else {
+        showErr("");
+      }
+      syncPhotoPreview(val);
+    });
     removePhotoBtn?.addEventListener("click", () => {
       imageUrlInput.value = "";
       if (photoFile) photoFile.value = "";
       syncPhotoPreview("");
+      showErr("");
+      markDirty();
     });
 
     /* --- Dynamic Ingredient / Instruction Groups --- */
@@ -476,6 +671,7 @@
         "beforeend",
         renderIngredientGroupEditor({ label: "", items: [] }, ingContainer.children.length, true)
       );
+      markDirty();
     });
 
     stage.querySelector("#rf-add-inst-group")?.addEventListener("click", () => {
@@ -483,13 +679,30 @@
         "beforeend",
         renderInstructionGroupEditor({ label: "", steps: [] }, instContainer.children.length, true)
       );
+      markDirty();
     });
 
     [ingContainer, instContainer].forEach((box) => {
       box.addEventListener("click", (e) => {
         const rm = e.target.closest("[data-remove-group]");
         if (!rm) return;
-        if (box.children.length > 1) rm.closest(".group-box")?.remove();
+        if (box.children.length > 1) {
+          rm.closest(".group-box")?.remove();
+          markDirty();
+        }
+      });
+    });
+
+    /* --- Menu Dish Icon Picker --- */
+    const iconInput = stage.querySelector("#rf-illustration");
+    const iconSummary = stage.querySelector("#rf-icon-summary");
+    stage.querySelectorAll("[data-pick-icon]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const val = btn.dataset.pickIcon || "";
+        if (iconInput) iconInput.value = val;
+        if (iconSummary) iconSummary.textContent = `(${btn.dataset.pickLabel || "Auto from title"})`;
+        stage.querySelectorAll("[data-pick-icon]").forEach((b) => b.classList.toggle("is-selected", b === btn));
+        markDirty();
       });
     });
 
@@ -522,13 +735,44 @@
         }))
         .filter((g) => g.steps.length > 0 || g.label);
 
+      const fwType = stage.querySelector("#rf-framework-type")?.value || "";
+      const framework = fwType
+        ? {
+            type: fwType,
+            params: recipe?.framework?.type === fwType ? recipe.framework.params || {} : {},
+          }
+        : null;
+
+      let recipeId = isEdit && recipe?.id ? recipe.id : window.MoserDB.slugify(title);
+      if (!isEdit && Array.isArray(existingRecipes)) {
+        const exactExisting = existingRecipes.find((r) => r.id === recipeId);
+        if (exactExisting) {
+          const ok = window.confirm(
+            `A recipe named "${exactExisting.title}" already exists.\n\nClick OK to save this as a separate new copy (without overwriting the existing recipe), or Cancel to edit the title.`
+          );
+          if (!ok) {
+            titleInput?.focus();
+            return;
+          }
+          recipeId = makeUniqueRecipeId(title, existingRecipes);
+        }
+      }
+
+      const imageVal = imageUrlInput.value.trim();
+      if (imageVal.length > MAX_IMAGE_DATA_BYTES) {
+        showErr("Photo data is too large for Firebase's 1 MB document limit. Re-upload via 'Upload / Snap Photo' to compress it, or use an image URL.");
+        return;
+      }
+
       const payload = {
-        id: isEdit && recipe?.id ? recipe.id : window.MoserDB.slugify(title),
+        id: recipeId,
         title,
         subtitle: stage.querySelector("#rf-subtitle").value.trim(),
         tags: selectedTags,
         showOnMenu: stage.querySelector("#rf-show-menu").checked,
-        imageUrl: imageUrlInput.value.trim(),
+        illustration: stage.querySelector("#rf-illustration")?.value.trim() || "",
+        imageUrl: imageVal,
+        framework,
         meta: {
           prepTime: stage.querySelector("#rf-prep").value.trim(),
           cookTime: stage.querySelector("#rf-cook").value.trim(),
@@ -542,6 +786,14 @@
         createdAt: isEdit ? recipe?.createdAt : undefined,
       };
 
+      const docBytes = new Blob([JSON.stringify(payload)]).size;
+      if (docBytes > MAX_DOC_BYTES) {
+        showErr(
+          `This recipe (${Math.round(docBytes / 1024)} KB) is too large for Firebase's 1 MB document limit. Try removing or re-uploading the dish photo.`
+        );
+        return;
+      }
+
       const saveBtns = [...stage.querySelectorAll("[data-rf-save-btn]")];
       saveBtns.forEach((b) => {
         b.disabled = true;
@@ -551,6 +803,8 @@
 
       try {
         const saved = await window.MoserDB.saveRecipe(payload);
+        dirty = false;
+        window.removeEventListener("beforeunload", onBeforeUnload);
         onSaved(saved);
       } catch (err) {
         showErr(err?.message || "Could not save recipe to Firebase.");
@@ -567,32 +821,30 @@
       if (!window.confirm(`Delete "${recipe.title}" permanently?`)) return;
       try {
         await window.MoserDB.deleteRecipe(recipe.id);
+        dirty = false;
+        window.removeEventListener("beforeunload", onBeforeUnload);
         onDeleted(recipe.id);
       } catch (err) {
         showErr(err?.message || "Could not delete recipe.");
       }
     });
-  }
 
-  /* --- Batch JSON Import Helper (for Google Drive migration & backup restore) --- */
-  async function handleJsonImportFile(file) {
-    const text = await file.text();
-    const parsed = JSON.parse(text);
-    const list = Array.isArray(parsed)
-      ? parsed
-      : Array.isArray(parsed.recipes)
-      ? parsed.recipes
-      : null;
-    if (!list || !list.length) {
-      throw new Error("JSON file must contain an array of recipes (or a { recipes: [...] } object).");
-    }
-    await window.MoserDB.batchImportRecipes(list);
-    return list.length;
+    return {
+      isDirty: () => dirty,
+      markClean: () => {
+        dirty = false;
+      },
+      cleanup: () => {
+        dirty = false;
+        window.removeEventListener("beforeunload", onBeforeUnload);
+      },
+    };
   }
 
   window.MoserRecipeForm = {
     renderRecipeForm,
     bindRecipeForm,
-    handleJsonImportFile,
+    findSimilarRecipes,
+    makeUniqueRecipeId,
   };
 })();

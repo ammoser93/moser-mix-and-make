@@ -770,6 +770,7 @@
         subtitle: stage.querySelector("#rf-subtitle").value.trim(),
         tags: selectedTags,
         showOnMenu: stage.querySelector("#rf-show-menu").checked,
+        favorite: Boolean(recipe?.favorite),
         illustration: stage.querySelector("#rf-illustration")?.value.trim() || "",
         imageUrl: imageVal,
         framework,

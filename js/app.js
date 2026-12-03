@@ -39,10 +39,68 @@
   let activeEditorGuard = null;
   let lastCommittedHash = window.location.hash || "#home";
   let suppressNextHashGuard = false;
+  const SCROLL_STORAGE_KEY = "moser_scroll_memory_v1";
+  const scrollMemory = (() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(SCROLL_STORAGE_KEY) || "{}");
+      return { recipes: Number(saved.recipes) || 0, menu: Number(saved.menu) || 0 };
+    } catch {
+      return { recipes: 0, menu: 0 };
+    }
+  })();
+  let isRestoringScroll = false;
+
+  function saveScrollForRoute(route, y) {
+    if (route !== "recipes" && route !== "menu") return;
+    scrollMemory[route] = Math.max(0, Math.round(y || 0));
+    try {
+      sessionStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify(scrollMemory));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function restoreScrollForRoute(route) {
+    const targetY = route === "recipes" || route === "menu" ? scrollMemory[route] || 0 : 0;
+    isRestoringScroll = true;
+    const apply = () => window.scrollTo(0, targetY);
+    if (targetY === 0) {
+      apply();
+      window.setTimeout(() => {
+        isRestoringScroll = false;
+      }, 60);
+      return;
+    }
+    requestAnimationFrame(() => {
+      apply();
+      requestAnimationFrame(() => {
+        apply();
+        window.setTimeout(() => {
+          apply();
+          isRestoringScroll = false;
+        }, 80);
+      });
+    });
+  }
+
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (isRestoringScroll) return;
+      if (state.route === "recipes" || state.route === "menu") {
+        saveScrollForRoute(state.route, window.scrollY);
+      }
+    },
+    { passive: true }
+  );
 
   function renderUnlessEditing() {
     if (activeEditorGuard && activeEditorGuard.isDirty()) return;
+    const preserveY = state.route === "recipes" || state.route === "menu" ? window.scrollY : null;
     render();
+    if (preserveY !== null && preserveY > 0) {
+      window.scrollTo(0, preserveY);
+    }
   }
 
   function isLive() {
@@ -588,6 +646,40 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function renderHeartSvg(filled) {
+    return filled
+      ? `<svg class="icon-inline" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20.5s-7.5-4.7-9.6-9.2C.9 8.1 2.7 4.5 6.3 4.5c2.1 0 3.7 1.1 4.7 2.6 1-1.5 2.6-2.6 4.7-2.6 3.6 0 5.4 3.6 3.9 6.8-2.1 4.5-9.6 9.2-9.6 9.2z"/></svg>`
+      : `<svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5s-7.5-4.7-9.6-9.2C.9 8.1 2.7 4.5 6.3 4.5c2.1 0 3.7 1.1 4.7 2.6 1-1.5 2.6-2.6 4.7-2.6 3.6 0 5.4 3.6 3.9 6.8-2.1 4.5-9.6 9.2-9.6 9.2z"/></svg>`;
+  }
+
+  function renderShareSvg() {
+    return `<svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>`;
+  }
+
+  async function toggleRecipeFavorite(recipeId) {
+    if (!canEdit()) return;
+    const rec = state.recipes.find((r) => r.id === recipeId);
+    if (!rec) return;
+    const next = !Boolean(rec.favorite);
+    rec.favorite = next;
+    // Update all matching heart buttons in place so we don't lose scroll or flash the list
+    document.querySelectorAll(`[data-fav-toggle="${CSS.escape(recipeId)}"]`).forEach((btn) => {
+      btn.classList.toggle("is-fav", next);
+      btn.setAttribute("aria-pressed", String(next));
+      btn.setAttribute("title", next ? "Remove from favorites" : "Mark as favorite");
+      btn.innerHTML = renderHeartSvg(next);
+    });
+    if (window.MoserDB) {
+      try {
+        await window.MoserDB.setRecipeFavorite(recipeId, next);
+      } catch (err) {
+        rec.favorite = !next;
+        render();
+        alert(err?.message || "Could not update favorite.");
+      }
+    }
   }
 
   function renderDishArtwork(recipeOrKind) {
@@ -1352,18 +1444,27 @@
           .map((r) => {
             const tags = getRecipeTags(r);
             const timeLabel = formatMetaTime(r.meta);
+            const isFav = Boolean(r.favorite);
+            const favHtml = canEdit()
+              ? `<button type="button" class="icon-action-btn fav-btn ${isFav ? "is-fav" : ""}" data-fav-toggle="${escapeHtml(r.id)}" aria-pressed="${isFav}" aria-label="${isFav ? "Remove from favorites" : "Mark as favorite"}" title="${isFav ? "Remove from favorites" : "Mark as favorite"}">${renderHeartSvg(isFav)}</button>`
+              : isFav
+              ? `<span class="fav-indicator" title="Favorite" aria-label="Favorite">${renderHeartSvg(true)}</span>`
+              : "";
             return `
           <li class="recipe-row">
-            <a class="recipe-row__link" href="#recipe/${encodeURIComponent(r.id)}">
-              <div>
-                <div class="recipe-row__title">${escapeHtml(r.title)}</div>
-                ${r.subtitle ? `<p class="recipe-row__blurb">${escapeHtml(r.subtitle)}</p>` : ""}
-              </div>
-              <div class="recipe-row__meta">
-                <span class="tag-row">${tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</span>
-                ${timeLabel ? `<span>${escapeHtml(timeLabel)}</span>` : ""}
-              </div>
-            </a>
+            <div class="recipe-row__inner">
+              <a class="recipe-row__link" href="#recipe/${encodeURIComponent(r.id)}">
+                <div>
+                  <div class="recipe-row__title">${escapeHtml(r.title)}</div>
+                  ${r.subtitle ? `<p class="recipe-row__blurb">${escapeHtml(r.subtitle)}</p>` : ""}
+                </div>
+                <div class="recipe-row__meta">
+                  <span class="tag-row">${tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</span>
+                  ${timeLabel ? `<span>${escapeHtml(timeLabel)}</span>` : ""}
+                </div>
+              </a>
+              ${favHtml}
+            </div>
           </li>`;
           })
           .join("")
@@ -1425,6 +1526,7 @@
     if (search) {
       search.addEventListener("input", (e) => {
         state.recipeSearch = e.target.value;
+        saveScrollForRoute("recipes", 0);
         render();
         const nextInput = document.getElementById("recipe-search");
         if (nextInput) {
@@ -1436,13 +1538,23 @@
 
     stage.querySelector("#recipe-sort")?.addEventListener("change", (e) => {
       state.recipeSort = e.target.value;
+      saveScrollForRoute("recipes", 0);
       render();
     });
 
     stage.querySelectorAll("[data-cat]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.recipeCategory = btn.dataset.cat;
+        saveScrollForRoute("recipes", 0);
         render();
+      });
+    });
+
+    stage.querySelectorAll("[data-fav-toggle]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleRecipeFavorite(btn.dataset.favToggle);
       });
     });
   }
@@ -1501,7 +1613,20 @@
       }
 
       <header class="page-head">
-        <h1 class="page-title">${escapeHtml(recipe.title)}</h1>
+        <div class="recipe-title-row">
+          <h1 class="page-title">${escapeHtml(recipe.title)}</h1>
+          <div class="recipe-title-actions">
+            ${
+              canEdit()
+                ? `<button type="button" class="icon-action-btn fav-btn ${recipe.favorite ? "is-fav" : ""}" data-fav-toggle="${escapeHtml(recipe.id)}" aria-pressed="${Boolean(recipe.favorite)}" aria-label="${recipe.favorite ? "Remove from favorites" : "Mark as favorite"}" title="${recipe.favorite ? "Remove from favorites" : "Mark as favorite"}">${renderHeartSvg(Boolean(recipe.favorite))}</button>`
+                : recipe.favorite
+                ? `<span class="fav-indicator" title="Favorite" aria-label="Favorite">${renderHeartSvg(true)}</span>`
+                : ""
+            }
+            <button type="button" class="icon-action-btn share-btn" id="recipe-share-btn" data-share-id="${escapeHtml(recipe.id)}" data-share-title="${escapeHtml(recipe.title)}" aria-label="Share recipe link" title="Share recipe link">${renderShareSvg()}</button>
+            <span class="share-feedback" id="recipe-share-feedback" role="status" aria-live="polite" hidden>Copied!</span>
+          </div>
+        </div>
         ${recipe.subtitle ? `<p class="page-subtitle">${escapeHtml(recipe.subtitle)}</p>` : ""}
         ${
           tags.length || metaItems.length
@@ -1617,6 +1742,39 @@
         requestWakeLock();
       }
     });
+
+    stage.querySelectorAll("[data-fav-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => toggleRecipeFavorite(btn.dataset.favToggle));
+    });
+
+    const shareBtn = stage.querySelector("#recipe-share-btn");
+    const shareFeedback = stage.querySelector("#recipe-share-feedback");
+    shareBtn?.addEventListener("click", async () => {
+      const id = shareBtn.dataset.shareId || "";
+      const title = shareBtn.dataset.shareTitle || "Moser Mix & Make Recipe";
+      const base = `${window.location.origin}${window.location.pathname}`;
+      const shareUrl = `${base}#recipe/${encodeURIComponent(id)}`;
+
+      if (navigator.share) {
+        try {
+          await navigator.share({ title, url: shareUrl });
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+        }
+      }
+
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        if (shareFeedback) {
+          shareFeedback.textContent = "Link copied!";
+          shareFeedback.hidden = false;
+          setTimeout(() => (shareFeedback.hidden = true), 1800);
+        }
+      } catch {
+        window.prompt("Copy recipe link:", shareUrl);
+      }
+    });
   }
 
   /* ------------------------------------------------------------------------
@@ -1642,6 +1800,10 @@
     if (activeEditorGuard) {
       activeEditorGuard.cleanup();
       activeEditorGuard = null;
+    }
+
+    if (state.route === "recipes" || state.route === "menu") {
+      saveScrollForRoute(state.route, window.scrollY);
     }
 
     lastCommittedHash = nextHash;
@@ -1671,7 +1833,7 @@
     }
 
     render();
-    window.scrollTo(0, 0);
+    restoreScrollForRoute(state.route);
   }
 
   async function initBuildVersion() {

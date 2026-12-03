@@ -2680,6 +2680,151 @@ button {
   font-size: 0.72rem;
   font-weight: 600;
   vertical-align: middle;
+  text-decoration: none;
+}
+
+.dup-badge:hover {
+  text-decoration: underline;
+}
+
+.dup-warning__action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+}
+
+/* Batch Importer Controls */
+.batch-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0.55rem 0 0.25rem;
+}
+
+.batch-row {
+  gap: 0.75rem;
+}
+
+.batch-row.is-skipped {
+  opacity: 0.55;
+}
+
+.batch-row__main {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.batch-row__check {
+  margin-top: 0.28rem;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.batch-row__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.batch-action-select {
+  min-height: 32px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.8rem;
+}
+
+/* Favorite Heart & Share Icon Actions */
+.recipe-row__inner {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.recipe-row__inner .recipe-row__link {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.recipe-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.recipe-title-row .page-title {
+  margin-bottom: 0;
+}
+
+.recipe-title-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+  padding-top: 0.2rem;
+}
+
+.icon-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.icon-action-btn:hover {
+  color: var(--ink-primary);
+  background-color: var(--bg-subtle);
+  border-color: var(--rule);
+}
+
+.icon-action-btn:active {
+  transform: scale(0.92);
+}
+
+.icon-inline {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.fav-btn.is-fav,
+.fav-btn.is-fav:hover,
+.fav-indicator {
+  color: var(--accent);
+}
+
+.fav-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+
+.share-feedback {
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {

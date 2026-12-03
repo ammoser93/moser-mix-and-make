@@ -135,6 +135,7 @@
       subtitle: raw.subtitle || "",
       tags: Array.isArray(raw.tags) ? raw.tags : [],
       showOnMenu: raw.showOnMenu !== false,
+      favorite: Boolean(raw.favorite),
       illustration: raw.illustration || "",
       imageUrl: raw.imageUrl || "",
       framework:
@@ -182,6 +183,7 @@
       subtitle: String(recipe.subtitle || "").trim(),
       tags,
       showOnMenu: Boolean(recipe.showOnMenu),
+      favorite: Boolean(recipe.favorite),
       illustration: String(recipe.illustration || "").trim(),
       imageUrl: String(recipe.imageUrl || "").trim(),
       framework:
@@ -223,6 +225,14 @@
   async function deleteRecipe(recipeId) {
     if (!init()) throw new Error("Firebase not initialized.");
     await db.collection("recipes").doc(recipeId).delete();
+  }
+
+  async function setRecipeFavorite(recipeId, favorite) {
+    if (!init()) throw new Error("Firebase not initialized.");
+    await db
+      .collection("recipes")
+      .doc(recipeId)
+      .set({ favorite: Boolean(favorite) }, { merge: true });
   }
 
   async function batchImportRecipes(recipes) {
@@ -553,6 +563,7 @@
     subscribeRecipes,
     saveRecipe,
     deleteRecipe,
+    setRecipeFavorite,
     batchImportRecipes,
     subscribeMasterTags,
     saveMasterTags,

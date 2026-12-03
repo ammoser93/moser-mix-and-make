@@ -14,6 +14,8 @@
     recipeSearch: "",
     recipeCategory: "All",
     recipeSort: "name-asc",
+    showMenuOnlyInRecipes: false,
+    newRecipeMenuOnly: false,
     menuCategory: "All",
     showGroceryList: false,
     checkedItems: new Set(),
@@ -577,7 +579,13 @@
     const params = new URLSearchParams(queryPart || "");
 
     if (pathPart === "recipe-new") {
-      return { route: "recipe-new", recipeId: null, frameworkId: null, frameworkRecipeId: null };
+      return {
+        route: "recipe-new",
+        recipeId: null,
+        frameworkId: null,
+        frameworkRecipeId: null,
+        menuOnlyPrefill: params.get("menuOnly") === "1",
+      };
     }
     if (pathPart.startsWith("recipe-edit/")) {
       return {
@@ -752,7 +760,9 @@
         break;
       case "recipe-new": {
         if (activeEditorGuard) activeEditorGuard.cleanup();
-        const prefill = state.importedDraftForEditor;
+        const prefill =
+          state.importedDraftForEditor ||
+          (state.newRecipeMenuOnly ? { showOnMenu: true, menuOnly: true } : null);
         stage.innerHTML =
           banner +
           window.MoserRecipeForm.renderRecipeForm({
@@ -768,11 +778,13 @@
           onSaved: (saved) => {
             activeEditorGuard = null;
             state.importedDraftForEditor = null;
-            window.location.hash = `#recipe/${encodeURIComponent(saved.id)}`;
+            state.newRecipeMenuOnly = false;
+            window.location.hash = saved.menuOnly ? "#menu" : `#recipe/${encodeURIComponent(saved.id)}`;
           },
           onDeleted: () => {
             activeEditorGuard = null;
             state.importedDraftForEditor = null;
+            state.newRecipeMenuOnly = false;
             window.location.hash = "#recipes";
           },
         });
@@ -795,11 +807,11 @@
           existingRecipes: state.recipes,
           onSaved: (saved) => {
             activeEditorGuard = null;
-            window.location.hash = `#recipe/${encodeURIComponent(saved.id)}`;
+            window.location.hash = saved.menuOnly ? "#menu" : `#recipe/${encodeURIComponent(saved.id)}`;
           },
           onDeleted: () => {
             activeEditorGuard = null;
-            window.location.hash = "#recipes";
+            window.location.hash = existing?.menuOnly ? "#menu" : "#recipes";
           },
         });
         break;
@@ -958,10 +970,11 @@
   }
 
   function renderHomeView() {
-    const recipesCount = state.recipes.length;
+    const fullRecipes = state.recipes.filter((r) => !r.menuOnly);
+    const recipesCount = fullRecipes.length;
     const lowCount = state.pantry.filter((p) => p.status !== "ok").length;
     const picksCount = state.weeklyPicks.size;
-    const firstRecipe = state.recipes[0];
+    const firstRecipe = fullRecipes[0] || state.recipes[0];
 
     return `
       <header class="home-hero">
@@ -1089,10 +1102,19 @@
   function renderMenuView() {
     const allRecipes = state.recipes;
     const menuRecipes = allRecipes.filter((r) => r.showOnMenu !== false);
-    const availableTags = ["All", ...new Set(menuRecipes.flatMap((r) => getRecipeTags(r)))];
-    const filtered = menuRecipes.filter(
-      (r) => state.menuCategory === "All" || getRecipeTags(r).includes(state.menuCategory)
-    );
+    const hasBasics = menuRecipes.some((r) => r.menuOnly);
+    const availableTags = [
+      "All",
+      ...(hasBasics ? ["Quick & Basics"] : []),
+      ...new Set(menuRecipes.flatMap((r) => getRecipeTags(r))),
+    ];
+    if (!availableTags.includes(state.menuCategory)) state.menuCategory = "All";
+
+    const filtered = menuRecipes.filter((r) => {
+      if (state.menuCategory === "All") return true;
+      if (state.menuCategory === "Quick & Basics") return Boolean(r.menuOnly);
+      return getRecipeTags(r).includes(state.menuCategory);
+    });
 
     const pickedRecipes = menuRecipes.filter((r) => state.weeklyPicks.has(r.id));
     const pickedNames = pickedRecipes.map((r) => r.title).join(" · ");
@@ -1103,13 +1125,20 @@
           <h1 class="page-title">Weekly Menu</h1>
           <p class="page-subtitle">Tap any meal to add it to this week's menu and build an ingredient list. Only recipes with <em>Show on Menu</em> enabled appear here.</p>
         </div>
-        ${
-          pickedRecipes.length
-            ? `<button type="button" class="btn btn--primary" id="toggle-grocery-top">
-                 ${state.showGroceryList ? "Hide Ingredient List" : `Ingredient List (${pickedRecipes.length})`}
-               </button>`
-            : ""
-        }
+        <div class="header-btn-group">
+          ${
+            canEdit()
+              ? `<a class="btn" href="#recipe-new?menuOnly=1">+ Add Basic</a>`
+              : ""
+          }
+          ${
+            pickedRecipes.length
+              ? `<button type="button" class="btn btn--primary" id="toggle-grocery-top">
+                   ${state.showGroceryList ? "Hide Ingredient List" : `Ingredient List (${pickedRecipes.length})`}
+                 </button>`
+              : ""
+          }
+        </div>
       </header>
 
       <div class="toolbar">
@@ -1131,11 +1160,17 @@
             ? filtered
                 .map((r) => {
                   const picked = state.weeklyPicks.has(r.id);
+                  const isBasic = Boolean(r.menuOnly);
                   const timeLabel = formatMetaTime(r.meta);
-                  const primaryTag = getRecipeTags(r)[0] || "Recipe";
+                  const primaryTag = getRecipeTags(r)[0] || (isBasic ? "Quick Basic" : "Recipe");
                   const mediaHtml = r.imageUrl
                     ? `<img class="menu-card__art" src="${escapeHtml(r.imageUrl)}" alt="${escapeHtml(r.title)}" style="object-fit:cover;" />`
                     : renderDishArtwork(r);
+                  const trailingAction = isBasic
+                    ? canEdit()
+                      ? `<a class="menu-card__view-link" href="#recipe-edit/${encodeURIComponent(r.id)}">Edit</a>`
+                      : ""
+                    : `<a class="menu-card__view-link" href="#recipe/${encodeURIComponent(r.id)}">Recipe →</a>`;
                   return `
                     <article class="menu-card ${picked ? "is-picked" : ""}" data-menu-card="${escapeHtml(r.id)}">
                       <div class="menu-card__media">
@@ -1148,7 +1183,6 @@
                           ${timeLabel ? `<span>${escapeHtml(timeLabel)}</span>` : ""}
                         </div>
                         <h2 class="menu-card__title">${escapeHtml(r.title)}</h2>
-                        <p class="menu-card__desc">${escapeHtml(r.subtitle || "")}</p>
                         <div class="menu-card__actions">
                           <button
                             type="button"
@@ -1158,7 +1192,7 @@
                           >
                             ${picked ? "✓ Picked!" : "+ Pick This Meal"}
                           </button>
-                          <a class="menu-card__view-link" href="#recipe/${encodeURIComponent(r.id)}">Recipe →</a>
+                          ${trailingAction}
                         </div>
                       </div>
                     </article>`;
@@ -1403,8 +1437,15 @@
      ------------------------------------------------------------------------ */
 
   function renderRecipesView() {
-    const recipes = state.recipes;
+    const allRecipes = state.recipes;
+    const basicsCount = allRecipes.filter((r) => r.menuOnly).length;
+    if (basicsCount === 0 && state.showMenuOnlyInRecipes) state.showMenuOnlyInRecipes = false;
+    const recipes = state.showMenuOnlyInRecipes
+      ? allRecipes.filter((r) => r.menuOnly)
+      : allRecipes.filter((r) => !r.menuOnly);
+    const fullCount = allRecipes.length - basicsCount;
     const allTags = ["All", ...new Set(recipes.flatMap((r) => getRecipeTags(r)))];
+    if (!allTags.includes(state.recipeCategory)) state.recipeCategory = "All";
     const q = state.recipeSearch.trim().toLowerCase();
 
     const filtered = recipes
@@ -1445,6 +1486,9 @@
             const tags = getRecipeTags(r);
             const timeLabel = formatMetaTime(r.meta);
             const isFav = Boolean(r.favorite);
+            const isBasic = Boolean(r.menuOnly);
+            const rowHref = isBasic && canEdit() ? `#recipe-edit/${encodeURIComponent(r.id)}` : `#recipe/${encodeURIComponent(r.id)}`;
+            const blurb = isBasic ? "" : r.subtitle || "";
             const favHtml = canEdit()
               ? `<button type="button" class="icon-action-btn fav-btn ${isFav ? "is-fav" : ""}" data-fav-toggle="${escapeHtml(r.id)}" aria-pressed="${isFav}" aria-label="${isFav ? "Remove from favorites" : "Mark as favorite"}" title="${isFav ? "Remove from favorites" : "Mark as favorite"}">${renderHeartSvg(isFav)}</button>`
               : isFav
@@ -1453,13 +1497,16 @@
             return `
           <li class="recipe-row">
             <div class="recipe-row__inner">
-              <a class="recipe-row__link" href="#recipe/${encodeURIComponent(r.id)}">
+              <a class="recipe-row__link" href="${rowHref}">
                 <div>
                   <div class="recipe-row__title">${escapeHtml(r.title)}</div>
-                  ${r.subtitle ? `<p class="recipe-row__blurb">${escapeHtml(r.subtitle)}</p>` : ""}
+                  ${blurb ? `<p class="recipe-row__blurb">${escapeHtml(blurb)}</p>` : ""}
                 </div>
                 <div class="recipe-row__meta">
-                  <span class="tag-row">${tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</span>
+                  <span class="tag-row">
+                    ${isBasic ? `<span class="tag">Menu Only</span>` : ""}
+                    ${tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}
+                  </span>
                   ${timeLabel ? `<span>${escapeHtml(timeLabel)}</span>` : ""}
                 </div>
               </a>
@@ -1470,7 +1517,7 @@
           .join("")
       : `<li class="empty-state">${
           recipes.length === 0 && isLive()
-            ? "Connected to Firebase! Your recipe book is empty and ready for Phase 5's Google Drive import & Add Recipe form."
+            ? "Connected to Firebase! Your recipe book is empty and ready for your recipes."
             : `No recipes match "${escapeHtml(state.recipeSearch)}".`
         }</li>`;
 
@@ -1478,7 +1525,7 @@
       <header class="page-head page-head--row">
         <div>
           <h1 class="page-title">Recipes</h1>
-          <p class="page-subtitle">${isLive() ? `${recipes.length} recipe${recipes.length === 1 ? "" : "s"} in the household collection.` : "Sample entries — connecting to Firebase."}</p>
+          <p class="page-subtitle">${isLive() ? `${fullCount} recipe${fullCount === 1 ? "" : "s"} in the household collection${basicsCount ? ` (${basicsCount} menu-only basic${basicsCount === 1 ? "" : "s"})` : ""}.` : "Sample entries — connecting to Firebase."}</p>
         </div>
         ${
           canEdit()
@@ -1504,6 +1551,13 @@
             <option value="date-asc" ${state.recipeSort === "date-asc" ? "selected" : ""}>Sort: Oldest Added</option>
             <option value="updated-desc" ${state.recipeSort === "updated-desc" ? "selected" : ""}>Sort: Recently Updated</option>
           </select>
+          ${
+            basicsCount > 0
+              ? `<button type="button" class="pill ${state.showMenuOnlyInRecipes ? "is-active" : ""}" id="toggle-show-basics" aria-pressed="${Boolean(state.showMenuOnlyInRecipes)}">
+                   ${state.showMenuOnlyInRecipes ? `Menu Only (${basicsCount})` : `Show Menu Only (${basicsCount})`}
+                 </button>`
+              : ""
+          }
         </div>
         <div class="pill-bar" role="group" aria-label="Filter by tag">
           ${allTags
@@ -1548,6 +1602,13 @@
         saveScrollForRoute("recipes", 0);
         render();
       });
+    });
+
+    stage.querySelector("#toggle-show-basics")?.addEventListener("click", () => {
+      state.showMenuOnlyInRecipes = !state.showMenuOnlyInRecipes;
+      state.recipeCategory = "All";
+      saveScrollForRoute("recipes", 0);
+      render();
     });
 
     stage.querySelectorAll("[data-fav-toggle]").forEach((btn) => {
@@ -1818,6 +1879,7 @@
     state.recipeId = parsed.recipeId;
     state.frameworkId = parsed.frameworkId;
     state.frameworkRecipeId = parsed.frameworkRecipeId;
+    state.newRecipeMenuOnly = Boolean(parsed.menuOnlyPrefill);
 
     if (parsed.route === "import" && parsed.importData && window.MoserImporter?.decodeBookmarkletPayload) {
       try {

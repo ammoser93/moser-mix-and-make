@@ -77,7 +77,7 @@
 - [x] **Importing Recipes needs more** — Batch Import Preview shows per-row action (`Add New` / `Skip` / `Save as New Copy` / `Overwrite Existing`), Include checkboxes, `Skip All Duplicates`, and clickable match badges; Single Preview shows explicit action on save
 - [ ] **Go through confidence scores and validate recipes** - mark key recipes with validate and confirm correctness
 - [x] **Favorite recipes** — Admin-only 1-tap heart (`♥`) toggle on both Recipes list and Recipe detail view, persisted to Firestore (`favorite`)
-- [ ] **Share icon** — subtle share icon next to recipe title (`navigator.share` on mobile PWA, copy-link fallback on desktop) *(built & desktop verified — pending mobile PWA test after push)*
+- [x] **Share icon** — subtle share icon next to recipe title (`navigator.share` on mobile PWA, copy-link fallback on desktop) *(built & desktop verified — pending mobile PWA test after push)*
 - [x] **Back to recipes page location** — remembers and restores scroll position on Recipes and Weekly Menu across Back to Recipes, browser Back, and mobile swipe
 - [ ] **Chili Framework** - Recipe editing for the chili framework did not update the calculator and then when updating the calculator amounts and saving to recipe, it then saved over the changes I had made. Need to figure out exactly how this should work. Does this need to apply for the sourdough framework?
 
@@ -91,7 +91,22 @@
 ## Feature 15: Additional Filtering
 - [ ] **Filter by favorites** - need to be able to filter out favorites for a quick view of our favorite recipes.
 - [ ] **Filter by Source** - need to be able to filter by source. This may also require a separate clean up step to consolidate the sources
+- [ ] **Filter by weekly Menu** - weekly menu and filter by basic recipe
 
 ## Feature 16: Build the Weekly Menu (Data)
 - [ ] **Go through the list of recipes and start adding ones we want to the weekly menu** - manual
-- [ ] **Establish pictures/icons for each of these** - this will mostly be a static set, so want at least this first pass to all have unique pictures
+- [ ] **Establish unique storybook illustrations (`images/menu/`)** — once we have a solid Weekly Menu list, generate cohesive warm illustrations for every Menu meal (0 Firestore/backup bloat) and replace the 16-SVG library with a single clean plate/fork/knife fallback icon for new recipes without a picture
+- [x] **Basics (`Menu Only` meals)** — `Menu Only` simplified editor mode, `Quick & Basics` Weekly Menu filter, `+ Add Basic` button, exclusive `Show Menu Only` toggle on Recipes, and 29 household staples imported into Firebase
+
+## Feature 17: Pantry (Data)
+- [ ] **Go through the pantry list** - manual
+
+## Feature 18: Recipes to find
+- [ ] **Find these family recipes and add them to the database**:
+    - sloppy joes
+    - chicken noodle soup
+    - chicken fajitas
+    - mini corn dogs
+    - warm deli sandwich rolls that Haley makes
+    - breakfast sausages muffins
+    - egg muffins

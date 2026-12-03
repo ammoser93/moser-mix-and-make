@@ -240,18 +240,22 @@
           </label>
           <div id="rf-dup-warn" class="dup-warning" role="status" hidden></div>
 
-          <label class="field-label">
+          <label class="field-label" id="rf-subtitle-wrap" ${r.menuOnly ? "hidden" : ""}>
             <span>Short Description <span class="field-opt">(optional)</span></span>
-            <input type="text" id="rf-subtitle" class="field-input" value="${escapeHtml(r.subtitle)}" placeholder="Quick summary shown on the Recipe list & Weekly Menu cards" />
+            <input type="text" id="rf-subtitle" class="field-input" value="${escapeHtml(r.subtitle)}" placeholder="Quick summary shown on the Recipe list & recipe header" />
           </label>
 
-          <label class="toggle-row">
-            <input type="checkbox" id="rf-show-menu" ${r.showOnMenu !== false ? "checked" : ""} />
-            <span>
+          <div class="toggle-group">
+            <label class="toggle-row">
+              <input type="checkbox" id="rf-show-menu" ${r.showOnMenu !== false ? "checked" : ""} />
               <strong>Show on Weekly Menu</strong>
-              <small>Let the kids see and pick this meal on the Weekly Menu page (turn off for spice mixes, sauces, or staples).</small>
-            </span>
-          </label>
+            </label>
+
+            <label class="toggle-row toggle-row--nested" id="rf-menu-only-wrap" ${r.showOnMenu !== false ? "" : "hidden"}>
+              <input type="checkbox" id="rf-menu-only" ${r.menuOnly && r.showOnMenu !== false ? "checked" : ""} />
+              <strong>Menu Only</strong>
+            </label>
+          </div>
         </div>
 
         <!-- Tag-Chip Autocomplete -->
@@ -321,13 +325,14 @@
             <h2 class="recipe-section-title" style="margin:0; border:0; padding:0;">Ingredients</h2>
             <button type="button" class="btn btn--ghost btn--sm" id="rf-add-ing-group">+ Add Ingredient Group</button>
           </div>
+          <p class="field-hint" id="rf-menu-only-ing-hint" ${r.menuOnly ? "" : "hidden"}>List the key staples (e.g. Bread, Peanut butter, Jelly) so they land on your Weekly Ingredient List and cross-check against your Pantry.</p>
           <div id="rf-ing-groups" class="group-stack">
             ${ingGroups.map((g, idx) => renderIngredientGroupEditor(g, idx, ingGroups.length > 1)).join("")}
           </div>
         </div>
 
         <!-- Instructions -->
-        <div class="form-section">
+        <div class="form-section" id="rf-instructions-section" ${r.menuOnly ? "hidden" : ""}>
           <div class="form-section__head">
             <h2 class="recipe-section-title" style="margin:0; border:0; padding:0;">Instructions</h2>
             <button type="button" class="btn btn--ghost btn--sm" id="rf-add-inst-group">+ Add Instruction Section</button>
@@ -339,7 +344,7 @@
         </div>
 
         <!-- Notes -->
-        <div class="form-section">
+        <div class="form-section" id="rf-notes-section" ${r.menuOnly ? "hidden" : ""}>
           <label class="field-label">
             <span>Notes &amp; Tips <span class="field-opt">(optional)</span></span>
             <textarea id="rf-notes" class="field-textarea" rows="4" placeholder="Variations, storage tips, or notes for next time…">${escapeHtml(r.notes)}</textarea>
@@ -347,7 +352,7 @@
         </div>
 
         <!-- Optional Metadata & Linked Framework -->
-        <details class="form-details" ${hasMeta || r.framework?.type ? "open" : ""}>
+        <details class="form-details" id="rf-details-section" ${hasMeta || r.framework?.type ? "open" : ""} ${r.menuOnly ? "hidden" : ""}>
           <summary>Optional Details (Time, Yield, Source, Linked Framework)</summary>
           <div class="form-grid-3">
             <label class="field-label">
@@ -491,6 +496,31 @@
     };
     titleInput?.addEventListener("input", updateDupWarning);
     updateDupWarning();
+
+    /* --- Show on Menu -> Menu Only (Basic Meal) Simplified Mode --- */
+    const showMenuCb = stage.querySelector("#rf-show-menu");
+    const menuOnlyWrap = stage.querySelector("#rf-menu-only-wrap");
+    const menuOnlyCb = stage.querySelector("#rf-menu-only");
+    const subtitleWrap = stage.querySelector("#rf-subtitle-wrap");
+    const instSection = stage.querySelector("#rf-instructions-section");
+    const notesSection = stage.querySelector("#rf-notes-section");
+    const detailsSection = stage.querySelector("#rf-details-section");
+    const menuOnlyIngHint = stage.querySelector("#rf-menu-only-ing-hint");
+
+    const syncMenuOnlyUI = () => {
+      const onMenu = Boolean(showMenuCb?.checked);
+      if (menuOnlyWrap) menuOnlyWrap.hidden = !onMenu;
+      if (!onMenu && menuOnlyCb) menuOnlyCb.checked = false;
+      const isMenuOnly = onMenu && Boolean(menuOnlyCb?.checked);
+      if (subtitleWrap) subtitleWrap.hidden = isMenuOnly;
+      if (instSection) instSection.hidden = isMenuOnly;
+      if (notesSection) notesSection.hidden = isMenuOnly;
+      if (detailsSection) detailsSection.hidden = isMenuOnly;
+      if (menuOnlyIngHint) menuOnlyIngHint.hidden = !isMenuOnly;
+    };
+    showMenuCb?.addEventListener("change", syncMenuOnlyUI);
+    menuOnlyCb?.addEventListener("change", syncMenuOnlyUI);
+    syncMenuOnlyUI();
 
     /* --- Tag-Chip Autocomplete --- */
     const selectedTags = [...(recipe?.tags || [])];
@@ -764,26 +794,32 @@
         return;
       }
 
+      const showOnMenuVal = stage.querySelector("#rf-show-menu").checked;
+      const menuOnlyVal = showOnMenuVal && Boolean(stage.querySelector("#rf-menu-only")?.checked);
+
       const payload = {
         id: recipeId,
         title,
-        subtitle: stage.querySelector("#rf-subtitle").value.trim(),
+        subtitle: menuOnlyVal ? "" : stage.querySelector("#rf-subtitle").value.trim(),
         tags: selectedTags,
-        showOnMenu: stage.querySelector("#rf-show-menu").checked,
+        showOnMenu: showOnMenuVal,
+        menuOnly: menuOnlyVal,
         favorite: Boolean(recipe?.favorite),
         illustration: stage.querySelector("#rf-illustration")?.value.trim() || "",
         imageUrl: imageVal,
-        framework,
-        meta: {
-          prepTime: stage.querySelector("#rf-prep").value.trim(),
-          cookTime: stage.querySelector("#rf-cook").value.trim(),
-          yield: stage.querySelector("#rf-yield").value.trim(),
-          sourceName: stage.querySelector("#rf-source-name").value.trim(),
-          sourceUrl: stage.querySelector("#rf-source-url").value.trim(),
-        },
+        framework: menuOnlyVal ? null : framework,
+        meta: menuOnlyVal
+          ? { prepTime: "", cookTime: "", yield: "", sourceName: "", sourceUrl: "" }
+          : {
+              prepTime: stage.querySelector("#rf-prep").value.trim(),
+              cookTime: stage.querySelector("#rf-cook").value.trim(),
+              yield: stage.querySelector("#rf-yield").value.trim(),
+              sourceName: stage.querySelector("#rf-source-name").value.trim(),
+              sourceUrl: stage.querySelector("#rf-source-url").value.trim(),
+            },
         ingredientGroups,
-        instructionGroups,
-        notes: stage.querySelector("#rf-notes").value.trim(),
+        instructionGroups: menuOnlyVal ? [] : instructionGroups,
+        notes: menuOnlyVal ? "" : stage.querySelector("#rf-notes").value.trim(),
         createdAt: isEdit ? recipe?.createdAt : undefined,
       };
 

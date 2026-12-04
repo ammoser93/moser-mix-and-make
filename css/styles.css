@@ -2843,6 +2843,161 @@ button {
   border-color: var(--accent-soft);
 }
 
+/* --------------------------------------------------------------------------
+   In-App Guide & README Reader (#guide)
+   -------------------------------------------------------------------------- */
+
+.guide-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.guide-loading {
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+  padding: 1.5rem 0;
+}
+
+.guide-doc {
+  font-family: var(--font-serif);
+  font-size: var(--reading-size, 1.02rem);
+  line-height: var(--reading-leading, 1.7);
+  color: var(--ink-primary);
+}
+
+.guide-doc a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.guide-doc a:hover {
+  opacity: 0.82;
+}
+
+.guide-h2 {
+  font-family: var(--font-serif);
+  font-size: 1.38rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  margin: 2rem 0 0.75rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--rule);
+  scroll-margin-top: 4.5rem;
+}
+
+.guide-h3 {
+  font-family: var(--font-serif);
+  font-size: 1.12rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  margin: 1.45rem 0 0.5rem;
+  scroll-margin-top: 4.5rem;
+}
+
+.guide-h4 {
+  font-family: var(--font-sans);
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  margin: 1.1rem 0 0.4rem;
+}
+
+.guide-p {
+  margin: 0 0 0.9rem;
+}
+
+.guide-list {
+  margin: 0 0 1rem;
+  padding-left: 1.35rem;
+}
+
+.guide-list > li {
+  margin-bottom: 0.45rem;
+}
+
+.guide-sublist {
+  margin: 0.4rem 0 0.25rem;
+  padding-left: 1.25rem;
+  list-style-type: circle;
+}
+
+.guide-sublist > li {
+  margin-bottom: 0.3rem;
+}
+
+.guide-doc code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0.08em 0.34em;
+  word-break: break-word;
+}
+
+.guide-code-wrap {
+  margin: 0.9rem 0 1.2rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.guide-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.45rem 0.75rem;
+  background-color: var(--bg-subtle);
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--font-sans);
+}
+
+.guide-code-lang {
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+
+.guide-pre {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--ink-primary);
+}
+
+.guide-pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+}
+
+.guide-quote {
+  margin: 0.9rem 0 1rem;
+  padding: 0.65rem 1rem;
+  border-left: 3px solid var(--accent);
+  background-color: var(--bg-subtle);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  color: var(--ink-secondary);
+}
+
+.guide-hr {
+  margin: 1.75rem 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .menu-card.just-picked,
   .menu-card.is-picked .menu-card__stamp,

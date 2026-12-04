@@ -199,6 +199,7 @@
     framework: "Frameworks",
     import: "Recipe Importer",
     admin: "Admin",
+    guide: "App Guide & README",
   };
 
   /* ------------------------------------------------------------------------
@@ -611,7 +612,7 @@
         frameworkRecipeId: params.get("recipe") || null,
       };
     }
-    const valid = ["home", "menu", "recipes", "pantry", "frameworks", "import", "admin"];
+    const valid = ["home", "menu", "recipes", "pantry", "frameworks", "import", "admin", "guide"];
     return {
       route: valid.includes(pathPart) ? pathPart : "home",
       recipeId: null,
@@ -956,6 +957,14 @@
           },
         });
         break;
+      case "guide":
+        stage.innerHTML = banner + window.MoserGuide.renderView();
+        window.MoserGuide.bindEvents(stage, {
+          onRerender: () => {
+            if (state.route === "guide") render();
+          },
+        });
+        break;
       default:
         stage.innerHTML = banner + renderHomeView();
         break;
@@ -1032,9 +1041,18 @@
             <a class="home-nav-link" href="#import">
               <div>
                 <span class="home-nav-link__title">Recipe Importer</span>
-                <span class="home-nav-link__desc">Import recipes from pasted text or JSON files</span>
+                <span class="home-nav-link__desc">Import recipes via 1-click bookmarklet, pasted text, or JSON files</span>
               </div>
               <span class="home-nav-link__right">Open →</span>
+            </a>
+          </li>
+          <li class="home-nav-item">
+            <a class="home-nav-link" href="#guide">
+              <div>
+                <span class="home-nav-link__title">App Guide &amp; README</span>
+                <span class="home-nav-link__desc">How every page works, menu art prompts, local setup, and weekly backups</span>
+              </div>
+              <span class="home-nav-link__right">Read →</span>
             </a>
           </li>
           ${

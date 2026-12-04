@@ -64,7 +64,7 @@
 ## Feature 11: Backups & Restore
 - [x] **Back Up Now (Download JSON)** — 1-click full Firestore snapshot download (`recipes`, `pantry`, `settings`, `weeklyMenu`) on the Admin page
 - [x] **Restore from Backup JSON** — upload any snapshot to merge-restore cleanly via atomic batches
-- [x] **Automated periodic Google Drive backup script** — [`scripts/google-drive-backup.gs`](./scripts/google-drive-backup.gs) (Google Apps Script using public Firestore REST API, keeps latest 4 weekly snapshots, documented in [`README.md`](./README.md))
+- [x] **Automated periodic Google Drive backup script** — [`scripts/google-drive-backup.gs`](../scripts/google-drive-backup.gs) (Google Apps Script using public Firestore REST API, keeps latest 4 weekly snapshots, documented in [`README.md`](../README.md))
 - [x] **Activate weekly trigger in `script.google.com`** *(pasted `scripts/google-drive-backup.gs`, ran test backup, and enabled Sunday 11pm–midnight weekly trigger)*
 
 ## Feature 12: Polish & Household Deployment
@@ -95,7 +95,7 @@
 
 ## Feature 16: Build the Weekly Menu (Data)
 - [x] **Go through the list of recipes and start adding ones we want to the weekly menu** - manual *(71 meals on Weekly Menu: 40 full recipes + 31 Basics)*
-- [x] **Establish unique storybook illustrations (`images/menu/`)** — all 71/71 Weekly Menu illustrations generated, compressed (`2.1 MB` total), unified across Weekly Menu / Recipe Detail / Recipe Editor, and wired into `js/dish-icons.js`
+- [x] **Establish unique storybook illustrations (`assets/menu/`)** — all 71/71 Weekly Menu illustrations generated, compressed (`2.1 MB` total), unified across Weekly Menu / Recipe Detail / Recipe Editor, and wired into `js/dish-icons.js`
 - [x] **Basics (`Menu Only` meals)** — `Menu Only` simplified editor mode, `Quick & Basics` Weekly Menu filter, `+ Add Basic` button, exclusive `Show Menu Only` toggle on Recipes, and 29 household staples imported into Firebase
 
 ## Feature 17: Pantry (Data)

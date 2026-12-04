@@ -40,7 +40,7 @@ Your quiet e-reader table of contents and household snapshot:
 
 Designed for young kids (including non-readers) to help pick the family's meals for the week, paired with an automatic shopping list:
 
-- **Visual Meal Picker:** Displays every recipe or basic staple marked **`Show on Weekly Menu`** with its storybook watercolor illustration (`images/menu/`) and compact title. Tap any card to pick or unpick it — picked meals play a celebratory burst animation and stamp a checkmark.
+- **Visual Meal Picker:** Displays every recipe or basic staple marked **`Show on Weekly Menu`** with its storybook watercolor illustration (`assets/menu/`) and compact title. Tap any card to pick or unpick it — picked meals play a celebratory burst animation and stamp a checkmark.
 - **Filter Pills:** Narrow choices by **`All`**, **`Quick & Basics`** (simple everyday meals marked `Menu Only`), or any recipe tag (`Breakfast`, `Entrees`, `Sides`, `Freezer-Friendly`, etc.).
 - **`+ Add Basic` Shortcut (Editors):** Quickly adds a simple household staple (e.g., *Grilled Cheese*, *Hot Dogs*, *Fish Sticks*) using the simplified `Menu Only` editor — no full step-by-step instructions required.
 - **Combined Weekly Shopping List:** Tap **`Shopping List`** in the sticky bottom tray to merge ingredients from all picked meals into one checkable list.
@@ -123,19 +123,19 @@ Visible only when signed in with an email listed in Firestore's private `admins/
 
 ## Storybook Menu Art Workflow & Prompt
 
-All Weekly Menu cards use cohesive, lightweight (`600×400` JPEG, ~30 KB each) storybook gouache & watercolor illustrations stored right in `images/menu/` — keeping Firestore documents and JSON backups tiny and fast.
+All Weekly Menu cards use cohesive, lightweight (`600×400` JPEG, ~30 KB each) storybook gouache & watercolor illustrations stored right in `assets/menu/` — keeping Firestore documents and JSON backups tiny and fast.
 
 ### How Recipe Pictures Resolve Across the App
 
 Every surface (**Weekly Menu**, **Recipe Detail hero**, and **Recipe Editor preview**) uses the same priority order via `window.MoserDishIcons.getMenuImageUrl(recipe)`:
 
 1. **`recipe.imageUrl`** — if a recipe has an uploaded photo or external URL saved in Firestore, that image always wins.
-2. **`MENU_IMAGES[recipe.id]`** — otherwise, if the recipe ID is registered in `js/dish-icons.js`, it displays the built-in storybook artwork from `images/menu/<id>.jpg` (labeled **`Built-in Artwork`** in the Recipe Editor).
+2. **`MENU_IMAGES[recipe.id]`** — otherwise, if the recipe ID is registered in `js/dish-icons.js`, it displays the built-in storybook artwork from `assets/menu/<id>.jpg` (labeled **`Built-in Artwork`** in the Recipe Editor).
 3. **Clean Plate Fallback** — any brand-new Weekly Menu item without a picture yet gracefully shows a minimal Kindle-styled plate, fork & knife SVG.
 
 ### Master Style Prompt (Copy & Paste)
 
-When adding new meals to the Weekly Menu, you can generate matching illustrations in any image-capable AI (Gemini, ChatGPT, Antigravity, etc.). Attach **1–2 existing finished images** from `images/menu/` as visual style references — **`images/menu/waffles.jpg`** and **`images/menu/peanut-butter-and-jelly.jpg`** work great — and use this exact Master Style Prompt:
+When adding new meals to the Weekly Menu, you can generate matching illustrations in any image-capable AI (Gemini, ChatGPT, Antigravity, etc.). Attach **1–2 existing finished images** from `assets/menu/` as visual style references — **`assets/menu/waffles.jpg`** and **`assets/menu/peanut-butter-and-jelly.jpg`** work great — and use this exact Master Style Prompt:
 
 ```text
 Match the exact illustration style, warm cream paper background (#F6F2E9), soft lighting, and 3:2 landscape framing of the attached reference images. Warm storybook gouache and watercolor food illustration on a completely flat, solid warm cream paper background (#F6F2E9), slight 3/4 overhead angle, cozy hand-painted children's cookbook aesthetic, soft subtle shadow beneath the dish, bold unmistakable food shapes for young kids who can't read yet (include obvious ingredient cues right beside or on top of the dish), absolutely no text, no letters, no watermark, no frame, no hands.
@@ -158,11 +158,11 @@ Because young kids pick meals visually before they can read, follow these househ
 
 1. **Find the recipe's exact ID:** Open the recipe in the app and look at the URL hash (`#recipe/<recipe-id>`), e.g., `chicken-fajitas` or `basic-sloppy-joes`.
 2. **Generate the image** in `3:2` landscape using the **Master Style Prompt** + reference images above, and save it as `<recipe-id>.jpg`.
-3. **Center-crop & compress to `600×400` JPEG (quality ~82, ~25–45 KB)** and place it in `images/menu/<recipe-id>.jpg`.
+3. **Center-crop & compress to `600×400` JPEG (quality ~82, ~25–45 KB)** and place it in `assets/menu/<recipe-id>.jpg`.
    - *Tip:* If you're working in Antigravity, you can simply drop raw `.jpg`/`.png`/`.jfif` images named `<recipe-id>` into `import/menu-art-incoming/` (or a Google Drive folder) and ask the agent to compress and wire them in automatically.
 4. **Register the ID in `js/dish-icons.js`:** Add an alphabetical entry to `MENU_IMAGES`:
    ```js
-   "chicken-fajitas": "images/menu/chicken-fajitas.jpg",
+   "chicken-fajitas": "assets/menu/chicken-fajitas.jpg",
    ```
 5. **Bump the Service Worker cache** in `sw.js` (`CACHE_NAME = "moser-mix-and-make-vXX"`) so phones and tablets pick up the updated `dish-icons.js` right away.
 6. **Commit & push** to `main`.
@@ -173,7 +173,7 @@ Because young kids pick meals visually before they can read, follow these househ
 
 Firebase Google Sign-In requires `http://localhost` (it will not run on `file://`).
 
-1. Double-click **`serve.cmd`** (or run `.\serve.ps1` in PowerShell) from the project root (`C:\Projects\moser-mix-and-make`).
+1. Double-click **`serve.cmd`** (or run `.\scripts\serve.ps1` in PowerShell) from the project root (`C:\Projects\moser-mix-and-make`).
 2. This launches a zero-dependency local server at **`http://localhost:8080`** and opens it in your browser.
 3. Because `localhost` is authorized by Firebase Auth by default, you can sign in with Google and test live Firestore reads/writes locally before pushing.
 
@@ -198,7 +198,7 @@ This repository uses **GitHub Pages direct branch deploy** from `main` (zero `.g
 ## Firebase Security & Editor Access
 
 - **Public GitHub Repo Rule:** Never commit personal email addresses, private API secrets, or private Google Drive folder IDs into tracked files. (`import/` is gitignored for local staging and backup files.)
-- **Firestore Security Rules (`firestore.rules`):**
+- **Firestore Security Rules (`firebase/firestore.rules`):**
   - `recipes`, `pantry`, `settings`, and `weeklyMenu` are **public read-only**.
   - All writes require an authenticated, email-verified Google user whose lowercase email exists as a document in the private `admins/{email}` collection.
   - The `admins` collection is readable/writable only by existing admins (never publicly readable).
@@ -237,9 +237,9 @@ By default, the script keeps the latest **4 weekly backups** (~1 month) and move
 
 ### Reference Docs
 
-- [`TODO.md`](./TODO.md) — Living feature roadmap and completion checklist
-- [`design.md`](./design.md) — Kindle e-reader design system, tokens, and ergonomics spec
-- [`schema.md`](./schema.md) — Firestore data model and mass-update workflow
+- [`docs/TODO.md`](./docs/TODO.md) — Living feature roadmap and completion checklist
+- [`docs/design.md`](./docs/design.md) — Kindle e-reader design system, tokens, and ergonomics spec
+- [`docs/schema.md`](./docs/schema.md) — Firestore data model and mass-update workflow
 - [`scripts/google-drive-backup.gs`](./scripts/google-drive-backup.gs) — Automated weekly Google Drive backup script
 
 ### Key Files & Folders
@@ -248,13 +248,15 @@ By default, the script keeps the latest **4 weekly backups** (~1 month) and move
 - `css/tokens.css` & `css/styles.css` — Theme variables (`paper`, `sepia`, `night`) and component styles
 - `js/app.js` — Hash router, Home, Weekly Menu & Shopping List, Recipes list & detail views, Wake Lock, scroll memory
 - `js/db.js` & `js/firebase-config.js` — Firestore subscriptions, writes, favorites, admin management, backup/restore
-- `js/dish-icons.js` — `MENU_IMAGES` illustration registry (`images/menu/`) + clean plate fallback SVG
+- `js/dish-icons.js` — `MENU_IMAGES` illustration registry (`assets/menu/`) + clean plate fallback SVG
 - `js/recipe-form.js` — Add/Edit Recipe editor, `Menu Only` mode, tag-chip picker, duplicate & size guards
 - `js/pantry.js` — Pantry & Freezer inventory view, steppers, flags, inline editor, JSON import
 - `js/frameworks.js` — Sourdough Baker's Calculator & Chili Batch Scaler
 - `js/importer.js` — Web Bookmarklet generator, Paste Text parser, and Single/Batch JSON importer
 - `js/admin.js` — Master Tag Manager, Authorized Editors, Weekly Menu Reset, Backup & Restore
 - `js/guide.js` — In-app Kindle-styled reader (`#guide`) that renders this `README.md` live
-- `images/menu/` — Compressed `600×400` storybook JPEGs for Weekly Menu & Recipe views
-- `sw.js` & `manifest.webmanifest` — PWA offline cache and install manifest
-- `serve.cmd` & `serve.ps1` — Zero-dependency local dev server (`http://localhost:8080`)
+- `assets/icons/` & `assets/menu/` — PWA app icons and compressed `600×400` storybook JPEGs for Weekly Menu & Recipe views
+- `docs/` — Project roadmap (`TODO.md`), design system (`design.md`), and Firestore schema (`schema.md`)
+- `firebase/` — Security rules (`firestore.rules`, `storage.rules`) referenced by `firebase.json`
+- `scripts/` — Local dev server (`serve.ps1`) and automated Drive backup script (`google-drive-backup.gs`)
+- `sw.js`, `manifest.webmanifest`, `serve.cmd` — PWA offline cache, install manifest, and 1-click Windows dev launcher

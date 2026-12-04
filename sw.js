@@ -4,7 +4,7 @@
    keeping updates fresh (network-first for app shell files).
    ========================================================================== */
 
-const CACHE_NAME = "moser-mix-and-make-v35";
+const CACHE_NAME = "moser-mix-and-make-v36";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -24,10 +24,10 @@ const APP_SHELL = [
   "./js/admin.js",
   "./js/guide.js",
   "./js/app.js",
-  "./icons/icon.svg",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png",
-  "./icons/apple-touch-icon.png",
+  "./assets/icons/icon.svg",
+  "./assets/icons/icon-192.png",
+  "./assets/icons/icon-512.png",
+  "./assets/icons/apple-touch-icon.png",
 ];
 
 self.addEventListener("install", (event) => {

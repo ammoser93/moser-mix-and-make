@@ -7,7 +7,7 @@ param(
   [switch]$NoOpen
 )
 
-$Root = $PSScriptRoot
+$Root = Split-Path -Parent $PSScriptRoot
 $Prefix = "http://localhost:$Port/"
 
 $MimeTypes = @{

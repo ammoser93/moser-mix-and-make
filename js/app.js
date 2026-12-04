@@ -1163,7 +1163,9 @@
                   const isBasic = Boolean(r.menuOnly);
                   const timeLabel = formatMetaTime(r.meta);
                   const primaryTag = getRecipeTags(r)[0] || (isBasic ? "Quick Basic" : "Recipe");
-                  const mediaHtml = r.imageUrl
+                  const mediaHtml = window.MoserDishIcons
+                    ? window.MoserDishIcons.renderMenuMedia(r)
+                    : r.imageUrl
                     ? `<img class="menu-card__art" src="${escapeHtml(r.imageUrl)}" alt="${escapeHtml(r.title)}" style="object-fit:cover;" />`
                     : renderDishArtwork(r);
                   const trailingAction = isBasic
@@ -1667,11 +1669,12 @@
         </div>
       </div>
 
-      ${
-        recipe.imageUrl
-          ? `<div class="recipe-hero-photo"><img src="${escapeHtml(recipe.imageUrl)}" alt="${escapeHtml(recipe.title)}" /></div>`
-          : ""
-      }
+      ${(() => {
+        const heroImg = window.MoserDishIcons?.getMenuImageUrl(recipe) || recipe.imageUrl;
+        return heroImg
+          ? `<div class="recipe-hero-photo"><img src="${escapeHtml(heroImg)}" alt="${escapeHtml(recipe.title)}" /></div>`
+          : "";
+      })()}
 
       <header class="page-head">
         <div class="recipe-title-row">

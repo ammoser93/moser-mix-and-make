@@ -278,45 +278,35 @@
           </div>
         </div>
 
-        <!-- Photo (Upload or URL) & Menu Dish Icon -->
+        <!-- Photo (Upload or URL) -->
         <div class="form-section">
-          <span class="field-label"><span>Dish Photo &amp; Menu Icon <span class="field-opt">(shown on Weekly Menu cards)</span></span></span>
-          <div class="photo-picker">
-            <div class="photo-picker__preview" id="rf-photo-preview" ${r.imageUrl ? "" : "hidden"}>
-              <img id="rf-photo-img" src="${escapeHtml(r.imageUrl)}" alt="Recipe preview" />
-              <button type="button" class="btn btn--ghost" id="rf-photo-remove">Remove photo</button>
-            </div>
-            <div class="photo-picker__controls">
-              <label class="btn" style="cursor:pointer;">
-                Upload / Snap Photo
-                <input type="file" id="rf-photo-file" accept="image/*" hidden />
-              </label>
-              <input type="url" id="rf-image-url" class="field-input" value="${escapeHtml(r.imageUrl)}" placeholder="…or paste an image URL" />
-            </div>
-          </div>
-
-          ${
-            window.MoserDishIcons
-              ? `<details class="form-details" style="margin-top:0.85rem;" ${r.illustration ? "open" : ""}>
-                   <summary>Menu Dish Icon <span class="field-opt" id="rf-icon-summary">(${r.illustration ? escapeHtml(window.MoserDishIcons.ICONS.find((i) => i.id === r.illustration)?.label || r.illustration) : "Auto from title"})</span></summary>
-                   <p class="field-hint" style="margin:0.5rem 0 0.65rem;">Used on Weekly Menu cards whenever no dish photo is uploaded.</p>
-                   <input type="hidden" id="rf-illustration" value="${escapeHtml(r.illustration || "")}" />
-                   <div class="icon-picker-grid" id="rf-icon-grid">
-                     <button type="button" class="icon-pick-btn ${!r.illustration ? "is-selected" : ""}" data-pick-icon="" data-pick-label="Auto from title">
-                       <span class="icon-pick-btn__auto">Auto</span>
-                       <span class="icon-pick-btn__label">Auto</span>
-                     </button>
-                     ${window.MoserDishIcons.ICONS.map(
-                       (ic) => `
-                         <button type="button" class="icon-pick-btn ${r.illustration === ic.id ? "is-selected" : ""}" data-pick-icon="${escapeHtml(ic.id)}" data-pick-label="${escapeHtml(ic.label)}">
-                           <span class="icon-pick-btn__thumb">${ic.svg}</span>
-                           <span class="icon-pick-btn__label">${escapeHtml(ic.label)}</span>
-                         </button>`
-                     ).join("")}
-                   </div>
-                 </details>`
-              : ""
-          }
+          ${(() => {
+            const builtInArt =
+              r.id && window.MoserDishIcons?.MENU_IMAGES?.[r.id]
+                ? window.MoserDishIcons.MENU_IMAGES[r.id]
+                : "";
+            const activePreview = r.imageUrl || builtInArt;
+            const showingBuiltIn = !r.imageUrl && Boolean(builtInArt);
+            return `
+              <span class="field-label"><span>Dish Photo <span class="field-opt">(shown on the Recipe page &amp; Weekly Menu)</span></span></span>
+              <div class="photo-picker">
+                <div class="photo-picker__preview" id="rf-photo-preview" ${activePreview ? "" : "hidden"}>
+                  <img id="rf-photo-img" src="${escapeHtml(activePreview)}" alt="Recipe preview" />
+                  <div>
+                    <span class="tag" id="rf-photo-source-badge" ${showingBuiltIn ? "" : "hidden"}>Built-in Artwork</span>
+                    <button type="button" class="btn btn--ghost" id="rf-photo-remove" ${r.imageUrl ? "" : "hidden"}>Remove photo</button>
+                  </div>
+                </div>
+                <div class="photo-picker__controls">
+                  <label class="btn" style="cursor:pointer;">
+                    Upload / Snap Photo
+                    <input type="file" id="rf-photo-file" accept="image/*" hidden />
+                  </label>
+                  <input type="text" id="rf-image-url" class="field-input" value="${escapeHtml(r.imageUrl)}" placeholder="…or paste an image URL / path" />
+                </div>
+              </div>
+            `;
+          })()}
         </div>
 
         <!-- Ingredients -->
@@ -643,6 +633,11 @@
     const previewBox = stage.querySelector("#rf-photo-preview");
     const previewImg = stage.querySelector("#rf-photo-img");
     const removePhotoBtn = stage.querySelector("#rf-photo-remove");
+    const photoBadge = stage.querySelector("#rf-photo-source-badge");
+    const builtInArt =
+      recipe?.id && window.MoserDishIcons?.MENU_IMAGES?.[recipe.id]
+        ? window.MoserDishIcons.MENU_IMAGES[recipe.id]
+        : "";
     const errEl = stage.querySelector("#rf-error");
 
     const showErr = (msg) => {
@@ -652,13 +647,16 @@
 
     function syncPhotoPreview(url) {
       const clean = String(url || "").trim();
-      if (clean) {
-        previewImg.src = clean;
+      const displaySrc = clean || builtInArt;
+      if (displaySrc) {
+        previewImg.src = displaySrc;
         previewBox.hidden = false;
       } else {
         previewImg.removeAttribute("src");
         previewBox.hidden = true;
       }
+      if (removePhotoBtn) removePhotoBtn.hidden = !clean;
+      if (photoBadge) photoBadge.hidden = Boolean(clean) || !builtInArt;
     }
 
     photoFile?.addEventListener("change", async () => {

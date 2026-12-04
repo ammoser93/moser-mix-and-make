@@ -94,8 +94,8 @@
 - [ ] **Filter by weekly Menu** - weekly menu and filter by basic recipe
 
 ## Feature 16: Build the Weekly Menu (Data)
-- [ ] **Go through the list of recipes and start adding ones we want to the weekly menu** - manual
-- [ ] **Establish unique storybook illustrations (`images/menu/`)** — once we have a solid Weekly Menu list, generate cohesive warm illustrations for every Menu meal (0 Firestore/backup bloat) and replace the 16-SVG library with a single clean plate/fork/knife fallback icon for new recipes without a picture
+- [x] **Go through the list of recipes and start adding ones we want to the weekly menu** - manual *(71 meals on Weekly Menu: 40 full recipes + 31 Basics)*
+- [x] **Establish unique storybook illustrations (`images/menu/`)** — all 71/71 Weekly Menu illustrations generated, compressed (`2.1 MB` total), unified across Weekly Menu / Recipe Detail / Recipe Editor, and wired into `js/dish-icons.js`
 - [x] **Basics (`Menu Only` meals)** — `Menu Only` simplified editor mode, `Quick & Basics` Weekly Menu filter, `+ Add Basic` button, exclusive `Show Menu Only` toggle on Recipes, and 29 household staples imported into Firebase
 
 ## Feature 17: Pantry (Data)
@@ -110,3 +110,6 @@
     - warm deli sandwich rolls that Haley makes
     - breakfast sausages muffins
     - egg muffins
+
+## Feature 20:
+- [ ] **Tag another recipe in the database** - When entering in a recipe, allow a symbol like @... to tag and pull up a menu to choose recipes from the database

@@ -175,11 +175,27 @@
     }
   }
 
-  function resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId) {
+  function sortLinkedRecipes(recipes, type, defaultRecipeId) {
+    return (recipes || [])
+      .filter((r) => r.framework?.type === type)
+      .sort((a, b) => {
+        if (defaultRecipeId) {
+          if (a.id === defaultRecipeId && b.id !== defaultRecipeId) return -1;
+          if (b.id === defaultRecipeId && a.id !== defaultRecipeId) return 1;
+        }
+        return String(a.title || "").localeCompare(String(b.title || ""), undefined, { sensitivity: "base" });
+      });
+  }
+
+  function resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId, defaultRecipeId) {
     if (!linkedRecipes || !linkedRecipes.length) return null;
     if (linkedRecipeId) {
       const match = linkedRecipes.find((r) => r.id === linkedRecipeId);
       if (match) return match;
+    }
+    if (defaultRecipeId) {
+      const defMatch = linkedRecipes.find((r) => r.id === defaultRecipeId);
+      if (defMatch) return defMatch;
     }
     return linkedRecipes[0];
   }
@@ -256,9 +272,9 @@
     };
   }
 
-  function renderSourdoughView({ recipes, linkedRecipeId, canEdit, justUpdated }) {
-    const linkedRecipes = (recipes || []).filter((r) => r.framework?.type === "sourdough");
-    const activeRecipe = resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId);
+  function renderSourdoughView({ recipes, linkedRecipeId, defaultRecipeId, canEdit, justUpdated }) {
+    const linkedRecipes = sortLinkedRecipes(recipes, "sourdough", defaultRecipeId);
+    const activeRecipe = resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId, defaultRecipeId);
 
     return `
       <div class="recipe-top-bar">
@@ -277,6 +293,7 @@
       ${renderRecipeLinkBar({
         linkedRecipes,
         activeRecipe,
+        defaultRecipeId,
         canEdit,
         allowReset: true,
         justUpdated,
@@ -372,9 +389,9 @@
     `;
   }
 
-  function bindSourdoughEvents(stage, { recipes, linkedRecipeId, canEdit, onSelectRecipeId, onUpdateRecipe, onSaveAsNewRecipe }) {
-    const linkedRecipes = (recipes || []).filter((r) => r.framework?.type === "sourdough");
-    let activeRecipe = resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId);
+  function bindSourdoughEvents(stage, { recipes, linkedRecipeId, defaultRecipeId, canEdit, onSelectRecipeId, onSetDefaultRecipe, onUpdateRecipe, onSaveAsNewRecipe }) {
+    const linkedRecipes = sortLinkedRecipes(recipes, "sourdough", defaultRecipeId);
+    let activeRecipe = resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId, defaultRecipeId);
 
     const loadFromRecipe = (rec) => {
       const next =
@@ -680,6 +697,7 @@
     const linkBar = bindRecipeLinkBar(stage, {
       recipes: linkedRecipes,
       initialRecipe: activeRecipe,
+      defaultRecipeId,
       onPickRecipe: (rec) => {
         activeRecipe = rec;
         if (onSelectRecipeId) onSelectRecipeId(rec?.id || null);
@@ -688,6 +706,10 @@
           renderRows();
           saveDraft();
         }
+      },
+      onSetDefault: async (nextDefaultId) => {
+        if (onSelectRecipeId && activeRecipe) onSelectRecipeId(activeRecipe.id);
+        if (onSetDefaultRecipe) await onSetDefaultRecipe(nextDefaultId);
       },
       onUpdate: async (rec) => {
         if (!rec) return;
@@ -926,9 +948,9 @@
     };
   }
 
-  function renderChiliView({ recipes, pantry, linkedRecipeId, canEdit, justUpdated }) {
-    const linkedRecipes = (recipes || []).filter((r) => r.framework?.type === "chili");
-    const activeRecipe = resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId);
+  function renderChiliView({ recipes, pantry, linkedRecipeId, defaultRecipeId, canEdit, justUpdated }) {
+    const linkedRecipes = sortLinkedRecipes(recipes, "chili", defaultRecipeId);
+    const activeRecipe = resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId, defaultRecipeId);
     const freezerBeef = (pantry || []).filter(
       (p) => p.location === "Freezer" && /beef|roast|venison/i.test(p.name || "") && Number(p.qty) > 0
     );
@@ -949,6 +971,7 @@
       ${renderRecipeLinkBar({
         linkedRecipes,
         activeRecipe,
+        defaultRecipeId,
         canEdit,
         allowReset: false,
         justUpdated,
@@ -1023,9 +1046,9 @@
     `;
   }
 
-  function bindChiliEvents(stage, { recipes, linkedRecipeId, canEdit, onSelectRecipeId, onUpdateRecipe, onSaveAsNewRecipe }) {
-    const linkedRecipes = (recipes || []).filter((r) => r.framework?.type === "chili");
-    let activeRecipe = resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId);
+  function bindChiliEvents(stage, { recipes, linkedRecipeId, defaultRecipeId, canEdit, onSelectRecipeId, onSetDefaultRecipe, onUpdateRecipe, onSaveAsNewRecipe }) {
+    const linkedRecipes = sortLinkedRecipes(recipes, "chili", defaultRecipeId);
+    let activeRecipe = resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId, defaultRecipeId);
     let cs = defaultChiliState();
 
     if (activeRecipe?.framework?.type === "chili" && activeRecipe.framework.params && Object.keys(activeRecipe.framework.params).length) {
@@ -1118,6 +1141,7 @@
     bindRecipeLinkBar(stage, {
       recipes: linkedRecipes,
       initialRecipe: activeRecipe,
+      defaultRecipeId,
       onPickRecipe: (rec) => {
         activeRecipe = rec;
         if (onSelectRecipeId) onSelectRecipeId(rec?.id || null);
@@ -1126,6 +1150,10 @@
           update();
           saveDraft();
         }
+      },
+      onSetDefault: async (nextDefaultId) => {
+        if (onSelectRecipeId && activeRecipe) onSelectRecipeId(activeRecipe.id);
+        if (onSetDefaultRecipe) await onSetDefaultRecipe(nextDefaultId);
       },
       onUpdate: async (rec) => {
         if (!rec) return;
@@ -1145,8 +1173,17 @@
      Shared Recipe <-> Framework Link Bar
      ======================================================================== */
 
-  function renderRecipeLinkBar({ linkedRecipes, activeRecipe, canEdit, allowReset, justUpdated }) {
+  function renderStarSvg(filled) {
+    return filled
+      ? `<svg class="icon-inline" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2.5 14.9 8.6 21.6 9.5 16.7 14.2 17.9 20.9 12 17.7 6.1 20.9 7.3 14.2 2.4 9.5 9.1 8.6 12 2.5"/></svg>`
+      : `<svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2.5 14.9 8.6 21.6 9.5 16.7 14.2 17.9 20.9 12 17.7 6.1 20.9 7.3 14.2 2.4 9.5 9.1 8.6 12 2.5"/></svg>`;
+  }
+
+  function renderRecipeLinkBar({ linkedRecipes, activeRecipe, defaultRecipeId, canEdit, allowReset, justUpdated }) {
     if (!linkedRecipes.length && !canEdit) return "";
+
+    const isStarred = Boolean(activeRecipe && defaultRecipeId && activeRecipe.id === defaultRecipeId);
+    const showStarBtn = canEdit && linkedRecipes.length > 1;
 
     let leftHtml = "";
     if (!linkedRecipes.length) {
@@ -1163,12 +1200,27 @@
         <label for="fw-recipe-select" class="section-label" style="margin:0;">Linked Recipe:</label>
         <select id="fw-recipe-select" class="sort-select">
           ${linkedRecipes
-            .map(
-              (r) =>
-                `<option value="${escapeHtml(r.id)}" ${activeRecipe && r.id === activeRecipe.id ? "selected" : ""}>${escapeHtml(r.title)}</option>`
-            )
+            .map((r) => {
+              const label = defaultRecipeId && r.id === defaultRecipeId ? `★ ${r.title}` : r.title;
+              return `<option value="${escapeHtml(r.id)}" data-raw-title="${escapeHtml(r.title)}" ${
+                activeRecipe && r.id === activeRecipe.id ? "selected" : ""
+              }>${escapeHtml(label)}</option>`;
+            })
             .join("")}
         </select>
+        ${
+          showStarBtn
+            ? `<button
+                 type="button"
+                 id="fw-default-btn"
+                 class="icon-action-btn star-btn ${isStarred ? "is-starred" : ""}"
+                 aria-pressed="${isStarred}"
+                 aria-label="${isStarred ? "Default recipe (tap to clear)" : "Set as default recipe"}"
+                 title="${isStarred ? "Default recipe for this calculator (tap to clear)" : "Set as default recipe for this calculator"}"
+                 ${activeRecipe ? "" : "hidden"}
+               >${renderStarSvg(isStarred)}</button>`
+            : ""
+        }
       `;
     }
 
@@ -1190,12 +1242,35 @@
     `;
   }
 
-  function bindRecipeLinkBar(stage, { recipes, initialRecipe, onPickRecipe, onUpdate, onSaveAsNew }) {
+  function bindRecipeLinkBar(stage, { recipes, initialRecipe, defaultRecipeId, onPickRecipe, onSetDefault, onUpdate, onSaveAsNew }) {
     const sel = stage.querySelector("#fw-recipe-select");
+    const starBtn = stage.querySelector("#fw-default-btn");
     const link = stage.querySelector("#fw-view-recipe-link");
     const updateBtn = stage.querySelector("#fw-update-recipe-btn");
     const saveNewBtn = stage.querySelector("#fw-save-new-btn");
     let current = initialRecipe || null;
+    let currentDefaultId = defaultRecipeId || null;
+
+    function syncStarUI() {
+      if (!starBtn) return;
+      starBtn.hidden = !current;
+      const starred = Boolean(current && currentDefaultId && current.id === currentDefaultId);
+      starBtn.classList.toggle("is-starred", starred);
+      starBtn.setAttribute("aria-pressed", String(starred));
+      starBtn.setAttribute("aria-label", starred ? "Default recipe (tap to clear)" : "Set as default recipe");
+      starBtn.setAttribute(
+        "title",
+        starred ? "Default recipe for this calculator (tap to clear)" : "Set as default recipe for this calculator"
+      );
+      starBtn.innerHTML = renderStarSvg(starred);
+
+      if (sel && sel.tagName === "SELECT") {
+        sel.querySelectorAll("option[data-raw-title]").forEach((opt) => {
+          const raw = opt.dataset.rawTitle || opt.textContent.replace(/^★\s*/, "");
+          opt.textContent = currentDefaultId && opt.value === currentDefaultId ? `★ ${raw}` : raw;
+        });
+      }
+    }
 
     function syncBarUI(rec) {
       current = rec || null;
@@ -1222,6 +1297,7 @@
           sel.value = "";
         }
       }
+      syncStarUI();
     }
 
     if (sel && sel.tagName === "SELECT") {
@@ -1231,6 +1307,21 @@
         onPickRecipe(rec);
       });
     }
+
+    starBtn?.addEventListener("click", async () => {
+      if (!current || !onSetDefault) return;
+      const prevDefault = currentDefaultId;
+      const nextDefault = current.id === currentDefaultId ? null : current.id;
+      currentDefaultId = nextDefault;
+      syncStarUI();
+      try {
+        await onSetDefault(nextDefault);
+      } catch (err) {
+        currentDefaultId = prevDefault;
+        syncStarUI();
+        alert(err?.message || "Could not update default recipe.");
+      }
+    });
 
     updateBtn?.addEventListener("click", async () => {
       if (!current) return;

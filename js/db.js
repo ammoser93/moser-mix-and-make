@@ -302,6 +302,43 @@
     await db.collection("settings").doc("tags").set({ items: clean, updatedAt: nowIso() }, { merge: true });
   }
 
+  /* ------------------------------------------------------------------------
+     Framework Defaults (settings/frameworks)
+     ------------------------------------------------------------------------ */
+
+  function subscribeFrameworkDefaults(onData, onError) {
+    if (!init()) return () => {};
+    return db
+      .collection("settings")
+      .doc("frameworks")
+      .onSnapshot(
+        (snap) => {
+          const defaults =
+            snap.exists && snap.data()?.defaults && typeof snap.data().defaults === "object"
+              ? snap.data().defaults
+              : {};
+          onData(defaults);
+        },
+        (err) => onError && onError(err)
+      );
+  }
+
+  async function setFrameworkDefault(frameworkId, recipeId) {
+    if (!init()) throw new Error("Firebase not initialized.");
+    const key = String(frameworkId || "").trim();
+    if (!key) return;
+    await db
+      .collection("settings")
+      .doc("frameworks")
+      .set(
+        {
+          defaults: { [key]: recipeId ? String(recipeId) : null },
+          updatedAt: nowIso(),
+        },
+        { merge: true }
+      );
+  }
+
   async function renameTag(oldTag, newTag) {
     if (!init()) throw new Error("Firebase not initialized.");
     const from = String(oldTag || "").trim();
@@ -502,10 +539,11 @@
 
   async function exportAllData() {
     if (!init()) throw new Error("Firebase not initialized.");
-    const [recipesSnap, pantrySnap, tagsSnap, menuSnap] = await Promise.all([
+    const [recipesSnap, pantrySnap, tagsSnap, fwSnap, menuSnap] = await Promise.all([
       db.collection("recipes").get(),
       db.collection("pantry").get(),
       db.collection("settings").doc("tags").get(),
+      db.collection("settings").doc("frameworks").get(),
       db.collection("weeklyMenu").doc("current").get(),
     ]);
 
@@ -515,7 +553,10 @@
       exportedAt: nowIso(),
       recipes: recipesSnap.docs.map((d) => normalizeRecipe(d.id, d.data())),
       pantry: pantrySnap.docs.map((d) => normalizePantryItem(d.id, d.data())),
-      settings: { tags: tagsSnap.exists ? tagsSnap.data() : { items: DEFAULT_TAGS } },
+      settings: {
+        tags: tagsSnap.exists ? tagsSnap.data() : { items: DEFAULT_TAGS },
+        frameworks: fwSnap.exists ? fwSnap.data() : { defaults: {} },
+      },
       weeklyMenu: menuSnap.exists ? menuSnap.data() : { recipeIds: [], checkedGroceryKeys: [] },
     };
   }
@@ -540,6 +581,14 @@
     if (Array.isArray(tagItems) && tagItems.length) {
       await saveMasterTags(tagItems);
       counts.tags = tagItems.length;
+    }
+
+    const fwDefaults = bundle.settings?.frameworks?.defaults;
+    if (fwDefaults && typeof fwDefaults === "object") {
+      await db
+        .collection("settings")
+        .doc("frameworks")
+        .set({ defaults: fwDefaults, updatedAt: nowIso() }, { merge: true });
     }
 
     if (bundle.weeklyMenu && Array.isArray(bundle.weeklyMenu.recipeIds)) {
@@ -569,6 +618,8 @@
     batchImportRecipes,
     subscribeMasterTags,
     saveMasterTags,
+    subscribeFrameworkDefaults,
+    setFrameworkDefault,
     renameTag,
     deleteTag,
     subscribeWeeklyMenu,

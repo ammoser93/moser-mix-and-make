@@ -23,6 +23,7 @@
     weeklyPicks: loadWeeklyPicks(),
     recipes: (window.MOSER_SAMPLE_DATA?.recipes || []).map((r) => ({ ...r })),
     masterTags: [...(window.MOSER_SAMPLE_DATA?.masterTags || [])],
+    frameworkDefaults: {},
     pantry: (window.MOSER_SAMPLE_DATA?.pantry || []).map((item) => ({ ...item })),
     admins: [],
     pantryUI: { search: "", location: "All", flag: "all", showForm: false, editingId: null },
@@ -163,6 +164,14 @@
       window.MoserDB.subscribeMasterTags((tags) => {
         markLive();
         state.masterTags = tags;
+        renderUnlessEditing();
+      }, onErr)
+    );
+
+    liveUnsubs.push(
+      window.MoserDB.subscribeFrameworkDefaults((defaults) => {
+        markLive();
+        state.frameworkDefaults = defaults || {};
         renderUnlessEditing();
       }, onErr)
     );
@@ -876,20 +885,32 @@
         const onSelectRecipeId = (id) => {
           state.frameworkRecipeId = id || null;
         };
+        const fwId = state.frameworkId === "sourdough" ? "sourdough" : "chili";
+        const defaultRecipeId = state.frameworkDefaults?.[fwId] || null;
+        const onSetDefaultRecipe = async (recipeId) => {
+          const next = recipeId || null;
+          state.frameworkDefaults = { ...(state.frameworkDefaults || {}), [fwId]: next };
+          if (canEdit() && window.MoserDB) {
+            await window.MoserDB.setFrameworkDefault(fwId, next);
+          }
+        };
         if (state.frameworkId === "sourdough") {
           stage.innerHTML =
             banner +
             window.MoserFrameworks.renderSourdoughView({
               recipes: state.recipes,
               linkedRecipeId: state.frameworkRecipeId,
+              defaultRecipeId,
               canEdit: canEdit(),
               justUpdated: Boolean(state.frameworkJustUpdated),
             });
           window.MoserFrameworks.bindSourdoughEvents(stage, {
             recipes: state.recipes,
             linkedRecipeId: state.frameworkRecipeId,
+            defaultRecipeId,
             canEdit: canEdit(),
             onSelectRecipeId,
+            onSetDefaultRecipe,
             onUpdateRecipe,
             onSaveAsNewRecipe,
           });
@@ -900,14 +921,17 @@
               recipes: state.recipes,
               pantry: state.pantry,
               linkedRecipeId: state.frameworkRecipeId,
+              defaultRecipeId,
               canEdit: canEdit(),
               justUpdated: Boolean(state.frameworkJustUpdated),
             });
           window.MoserFrameworks.bindChiliEvents(stage, {
             recipes: state.recipes,
             linkedRecipeId: state.frameworkRecipeId,
+            defaultRecipeId,
             canEdit: canEdit(),
             onSelectRecipeId,
+            onSetDefaultRecipe,
             onUpdateRecipe,
             onSaveAsNewRecipe,
           });

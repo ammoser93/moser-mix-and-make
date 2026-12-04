@@ -2818,7 +2818,9 @@ button {
 
 .fav-btn.is-fav,
 .fav-btn.is-fav:hover,
-.fav-indicator {
+.fav-indicator,
+.star-btn.is-starred,
+.star-btn.is-starred:hover {
   color: var(--accent);
 }
 

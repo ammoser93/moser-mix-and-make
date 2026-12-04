@@ -79,9 +79,11 @@
 - [x] **Favorite recipes** — Admin-only 1-tap heart (`♥`) toggle on both Recipes list and Recipe detail view, persisted to Firestore (`favorite`)
 - [x] **Share icon** — subtle share icon next to recipe title (`navigator.share` on mobile PWA, copy-link fallback on desktop) *(built & desktop verified — pending mobile PWA test after push)*
 - [x] **Back to recipes page location** — remembers and restores scroll position on Recipes and Weekly Menu across Back to Recipes, browser Back, and mobile swipe
-- [ ] **Chili Framework** - Recipe editing for the chili framework did not update the calculator and then when updating the calculator amounts and saving to recipe, it then saved over the changes I had made. Need to figure out exactly how this should work. Does this need to apply for the sourdough framework?
+- [x] **Chili & Sourdough Framework sync** — Sourdough locks Ingredients in the Recipe Editor (with direct `Open in Calculator →` link), syncs Notes cleanly both ways, protects custom Yield, and adds a 1-tap `★` Default recipe pin (`settings/frameworks`); Chili Batch Scaler made standalone/read-only (recipe link removed) while rethinking unified recipe scaling in Feature 14
 
 ## Feature 14: Future Cooking Frameworks
+- [ ] **Finalize the Chili Framework** — revisit Chili Batch Scaler once the unified recipe/scaling approach is decided (currently standalone/read-only)
+- [ ] **Universal Scalable Recipes (Dynamic Batch Scaler)** — base recipe × scale factor + optional swap toggles living directly inside recipe data so recipes and scaling stay unified instead of maintaining separate hardcoded frameworks
 - [ ] **Pizza Dough Batch Scaler** — pick number of pizzas (1–8), crust size (10"/12"/14"), and blend (`50/50 Fresh-Milled`, `100% AP`, or `Sourdough Discard`) to output exact gram weights & par-bake freezer notes
 - [ ] **Pickle & Brine Ratio Calculator** — pick jar count/size (pints/quarts) + brine style (refrigerator dill, pickled red onions, cowboy candy) to calculate exact water, vinegar, salt, and sugar ratios
 - [ ] **Pan / Sheet-Pan Roast & Soup Base Builder** — pick meat/veggie weight on hand to scale stock, aromatics, seasoning, and roasting time/temp
@@ -104,12 +106,15 @@
 ## Feature 18: Recipes to find
 - [ ] **Find these family recipes and add them to the database**:
     - sloppy joes
-    - chicken noodle soup
     - chicken fajitas
     - mini corn dogs
     - warm deli sandwich rolls that Haley makes
     - breakfast sausages muffins
     - egg muffins
+
+## Feature 19: Cook Log & Recipe Iteration Journal
+- [ ] **Cook Log on every recipe (`cookLog[]`)** — collapsible dated kitchen journal at the bottom of any recipe (`+ Log a Cook` with date, quick verdict like `Keeper` / `Tweak Next Time`, and notes on ingredient swaps or tweaks made with what's on hand — e.g. refined-sugar-free swaps, soup/bread adjustments)
+- [ ] **Log from Calculator & Promote to Base** — 1-tap `Log This Batch` inside Sourdough (and future scalers) to record exact baked weights/ratios, making it easy to review past cooks and promote winning tweaks into the base recipe over time
 
 ## Feature 20:
 - [ ] **Tag another recipe in the database** - When entering in a recipe, allow a symbol like @... to tag and pull up a menu to choose recipes from the database

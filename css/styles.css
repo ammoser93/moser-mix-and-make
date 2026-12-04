@@ -1712,6 +1712,37 @@ button {
   flex: 1;
 }
 
+.rf-lock-banner {
+  margin-top: 0;
+  margin-bottom: 0.75rem;
+  font-size: 0.86rem;
+}
+
+.rf-lock-banner__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.rf-lock-banner__hint {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.group-stack.is-locked .group-box {
+  background-color: var(--bg-subtle);
+  opacity: 0.78;
+}
+
+.group-stack.is-locked input,
+.group-stack.is-locked textarea {
+  cursor: not-allowed;
+}
+
 .form-details {
   padding: 0.9rem 1rem;
   background-color: var(--bg-surface);

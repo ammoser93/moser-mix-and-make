@@ -85,15 +85,13 @@ Tracks everything stocked across your kitchen so weekly meal planning and grocer
 
 ### 5. Cooking Frameworks (`#frameworks`, `#framework/sourdough`, `#framework/chili`)
 
-Interactive, recipe-linked kitchen calculators built in the same Kindle e-reader theme:
+Interactive kitchen calculators built in the same Kindle e-reader theme:
 
 - **Sourdough Baker's Calculator (`#framework/sourdough`):**
   - Multi-flour auto-balancing to 100%, bidirectional percentage (`%`) and gram (`g`) editing, starter/water/salt/honey defaults (`100% / 60% / 2% / 10% / 5%`), custom inclusions, editable total dough weight, `×½` / `×2` quick scaling, **Reset**, and **Copy Summary**.
+  - **Recipe ↔ Calculator Linking:** Linked sourdough recipes (`framework.type === "sourdough"`) appear in the Linked Recipe selector. Pin your go-to loaf with the **1-tap Default Star (`★`)** so it opens first automatically (`settings/frameworks`). Use **Update Recipe** to sync calculator ratios back to the recipe (preserving custom yields and syncing Notes both ways) or **Save as New Recipe** for variations. While linked to Sourdough, Ingredients are locked read-only in the Recipe Editor so everything stays in sync.
 - **Chili Batch Scaler (`#framework/chili`):**
-  - Scales cleanly from **1 to 6 lb** of meat, toggling between **Raw Ground Beef** vs. **Leftover Roast**, **Standard** vs. **Extra Thick**, and **Individual Spices** vs. **Pint-Jar Blend**, with live freezer-meat hints from your Pantry and **Copy Batch**.
-- **Recipe ↔ Calculator Linking:**
-  - Any recipe explicitly linked via `framework.type` appears in the calculator's Linked Recipe selector (auto-loading the first linked recipe on open).
-  - Use **Update Recipe** to sync adjusted calculator values back to the linked recipe, or **Save as New Recipe** to pre-fill `#recipe-new` with the scaled draft.
+  - Standalone read-only batch scaler from **1 to 6 lb** of meat, toggling between **Raw Ground Beef** vs. **Leftover Roast**, **Standard** vs. **Extra Thick**, and **Individual Spices** vs. **Pint-Jar Blend**, with live freezer-meat hints from your Pantry and **Copy Batch**.
 
 ### 6. Recipe Importer (`#import`)
 

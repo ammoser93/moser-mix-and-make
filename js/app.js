@@ -918,23 +918,9 @@
           stage.innerHTML =
             banner +
             window.MoserFrameworks.renderChiliView({
-              recipes: state.recipes,
               pantry: state.pantry,
-              linkedRecipeId: state.frameworkRecipeId,
-              defaultRecipeId,
-              canEdit: canEdit(),
-              justUpdated: Boolean(state.frameworkJustUpdated),
             });
-          window.MoserFrameworks.bindChiliEvents(stage, {
-            recipes: state.recipes,
-            linkedRecipeId: state.frameworkRecipeId,
-            defaultRecipeId,
-            canEdit: canEdit(),
-            onSelectRecipeId,
-            onSetDefaultRecipe,
-            onUpdateRecipe,
-            onSaveAsNewRecipe,
-          });
+          window.MoserFrameworks.bindChiliEvents(stage);
         }
         break;
       }
@@ -1717,7 +1703,7 @@
               : ""
           }
           ${
-            recipe.framework?.type
+            recipe.framework?.type === "sourdough"
               ? `<a class="btn btn--primary btn--sm" href="#framework/${encodeURIComponent(recipe.framework.type)}?recipe=${encodeURIComponent(recipe.id)}">Open in Calculator →</a>`
               : ""
           }

@@ -20,13 +20,15 @@
       id: "sourdough",
       title: "Sourdough Baker's Calculator",
       meta: "Baker's Percentages · Grams",
+      supportsRecipeLink: true,
       description:
         "Scale total flour or total dough weight, auto-balance multi-flour blends to 100%, tweak hydration/salt/starter bidirectionally, and add inclusions.",
     },
     {
       id: "chili",
       title: "Chili Batch Scaler",
-      meta: "Meat Weight · Pantry Setup",
+      meta: "Meat Weight · Standalone Scaler",
+      supportsRecipeLink: false,
       description:
         "Sugar-free, bean-free Dutch oven chili scaled from 1–6 lbs of ground beef or leftover roast, with thickness & pint-jar spice toggles.",
     },
@@ -69,7 +71,9 @@
 
       <div class="card-grid">
         ${REGISTRY.map((fw) => {
-          const linkedCount = (recipes || []).filter((r) => r.framework?.type === fw.id).length;
+          const linkedCount = fw.supportsRecipeLink
+            ? (recipes || []).filter((r) => r.framework?.type === fw.id).length
+            : 0;
           return `
             <a class="eink-card eink-card--interactive eink-card--accent" href="#framework/${fw.id}">
               <span class="eink-card__meta">${escapeHtml(fw.meta)}${linkedCount ? ` · ${linkedCount} linked recipe${linkedCount === 1 ? "" : "s"}` : ""}</span>
@@ -260,11 +264,16 @@
   function buildSourdoughUpdatedRecipe(rec, dough) {
     const clean = sanitizeSourdough(dough);
     const m = sourdoughMetrics(clean);
+    const prevYield = String(rec.meta?.yield || "").trim();
+    const isAutoYield = !prevYield || /^\d+(?:\.\d+)?\s*g\s+total\s+dough$/i.test(prevYield);
     return {
       ...rec,
       meta: {
         ...(rec.meta || {}),
-        yield: m.totalWeight > 0 ? `${formatNum(m.totalWeight, 0)}g total dough` : rec.meta?.yield || "",
+        yield:
+          isAutoYield && m.totalWeight > 0
+            ? `${formatNum(m.totalWeight, 0)}g total dough`
+            : prevYield,
       },
       ingredientGroups: buildSourdoughIngredientGroups(clean),
       notes: clean.notes,
@@ -398,7 +407,8 @@
         rec?.framework?.type === "sourdough" && rec.framework.params && Object.keys(rec.framework.params).length
           ? sanitizeSourdough(rec.framework.params)
           : defaultSourdoughState();
-      if (!next.notes && rec?.notes) next.notes = rec.notes;
+      // Keep recipe.notes as the canonical note so edits made in the Recipe Editor always flow in cleanly
+      if (typeof rec?.notes === "string") next.notes = rec.notes;
       return next;
     };
 
@@ -948,9 +958,7 @@
     };
   }
 
-  function renderChiliView({ recipes, pantry, linkedRecipeId, defaultRecipeId, canEdit, justUpdated }) {
-    const linkedRecipes = sortLinkedRecipes(recipes, "chili", defaultRecipeId);
-    const activeRecipe = resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId, defaultRecipeId);
+  function renderChiliView({ pantry }) {
     const freezerBeef = (pantry || []).filter(
       (p) => p.location === "Freezer" && /beef|roast|venison/i.test(p.name || "") && Number(p.qty) > 0
     );
@@ -965,17 +973,8 @@
 
       <header class="page-head">
         <h1 class="page-title">Chili Batch Scaler</h1>
-        <p class="page-subtitle">Sugar-free, bean-free Dutch oven chili scaled to your meat weight and pantry setup.</p>
+        <p class="page-subtitle">Standalone read-only scaler for sugar-free, bean-free Dutch oven chili — adjust meat weight and pantry toggles on the fly.</p>
       </header>
-
-      ${renderRecipeLinkBar({
-        linkedRecipes,
-        activeRecipe,
-        defaultRecipeId,
-        canEdit,
-        allowReset: false,
-        justUpdated,
-      })}
 
       ${
         freezerBeef.length
@@ -1046,20 +1045,13 @@
     `;
   }
 
-  function bindChiliEvents(stage, { recipes, linkedRecipeId, defaultRecipeId, canEdit, onSelectRecipeId, onSetDefaultRecipe, onUpdateRecipe, onSaveAsNewRecipe }) {
-    const linkedRecipes = sortLinkedRecipes(recipes, "chili", defaultRecipeId);
-    let activeRecipe = resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId, defaultRecipeId);
+  function bindChiliEvents(stage) {
     let cs = defaultChiliState();
-
-    if (activeRecipe?.framework?.type === "chili" && activeRecipe.framework.params && Object.keys(activeRecipe.framework.params).length) {
-      cs = { ...cs, ...activeRecipe.framework.params };
-    } else {
-      try {
-        const draft = JSON.parse(localStorage.getItem(CHILI_DRAFT_KEY) || "null");
-        if (draft) cs = { ...cs, ...draft };
-      } catch {
-        /* ignore */
-      }
+    try {
+      const draft = JSON.parse(localStorage.getItem(CHILI_DRAFT_KEY) || "null");
+      if (draft) cs = { ...cs, ...draft };
+    } catch {
+      /* ignore */
     }
 
     const saveDraft = () => {
@@ -1136,34 +1128,6 @@
       } catch {
         alert(lines.join("\n"));
       }
-    });
-
-    bindRecipeLinkBar(stage, {
-      recipes: linkedRecipes,
-      initialRecipe: activeRecipe,
-      defaultRecipeId,
-      onPickRecipe: (rec) => {
-        activeRecipe = rec;
-        if (onSelectRecipeId) onSelectRecipeId(rec?.id || null);
-        if (rec?.framework?.type === "chili" && rec.framework.params) {
-          cs = { ...defaultChiliState(), ...rec.framework.params };
-          update();
-          saveDraft();
-        }
-      },
-      onSetDefault: async (nextDefaultId) => {
-        if (onSelectRecipeId && activeRecipe) onSelectRecipeId(activeRecipe.id);
-        if (onSetDefaultRecipe) await onSetDefaultRecipe(nextDefaultId);
-      },
-      onUpdate: async (rec) => {
-        if (!rec) return;
-        const updated = buildChiliUpdatedRecipe(rec, cs);
-        await onUpdateRecipe(updated);
-        activeRecipe = updated;
-      },
-      onSaveAsNew: () => {
-        onSaveAsNewRecipe(buildChiliNewRecipeDraft(cs));
-      },
     });
 
     update();

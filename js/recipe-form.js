@@ -310,16 +310,35 @@
         </div>
 
         <!-- Ingredients -->
+        ${(() => {
+          const isSourdoughLocked = !r.menuOnly && r.framework?.type === "sourdough";
+          return `
         <div class="form-section">
           <div class="form-section__head">
             <h2 class="recipe-section-title" style="margin:0; border:0; padding:0;">Ingredients</h2>
-            <button type="button" class="btn btn--ghost btn--sm" id="rf-add-ing-group">+ Add Ingredient Group</button>
+            <button type="button" class="btn btn--ghost btn--sm" id="rf-add-ing-group" ${isSourdoughLocked ? "hidden" : ""}>+ Add Ingredient Group</button>
+          </div>
+          <div class="callout-note rf-lock-banner" id="rf-fw-ing-lock-banner" ${isSourdoughLocked ? "" : "hidden"}>
+            <div class="rf-lock-banner__row">
+              <div>
+                <strong>Managed by Sourdough Baker's Calculator.</strong>
+                Edit flour ratios, hydration, and inclusions in the calculator so everything stays in sync.
+                ${isEdit && r.id ? "" : " Save this recipe first, then open it in the calculator to adjust ratios."}
+                <span class="rf-lock-banner__hint">Switch <em>Linked Framework</em> below to <strong>None</strong> if you ever want to edit ingredients manually.</span>
+              </div>
+              ${
+                isEdit && r.id
+                  ? `<a class="btn btn--sm btn--primary" href="#framework/sourdough?recipe=${encodeURIComponent(r.id)}">Open in Calculator →</a>`
+                  : ""
+              }
+            </div>
           </div>
           <p class="field-hint" id="rf-menu-only-ing-hint" ${r.menuOnly ? "" : "hidden"}>List the key staples (e.g. Bread, Peanut butter, Jelly) so they land on your Weekly Ingredient List and cross-check against your Pantry.</p>
-          <div id="rf-ing-groups" class="group-stack">
+          <div id="rf-ing-groups" class="group-stack ${isSourdoughLocked ? "is-locked" : ""}">
             ${ingGroups.map((g, idx) => renderIngredientGroupEditor(g, idx, ingGroups.length > 1)).join("")}
           </div>
-        </div>
+        </div>`;
+        })()}
 
         <!-- Instructions -->
         <div class="form-section" id="rf-instructions-section" ${r.menuOnly ? "hidden" : ""}>
@@ -372,7 +391,6 @@
               <select id="rf-framework-type" class="field-input">
                 <option value="">None</option>
                 <option value="sourdough" ${r.framework?.type === "sourdough" ? "selected" : ""}>Sourdough Baker's Calculator</option>
-                <option value="chili" ${r.framework?.type === "chili" ? "selected" : ""}>Chili Batch Scaler</option>
               </select>
             </label>
           </div>
@@ -507,9 +525,30 @@
       if (notesSection) notesSection.hidden = isMenuOnly;
       if (detailsSection) detailsSection.hidden = isMenuOnly;
       if (menuOnlyIngHint) menuOnlyIngHint.hidden = !isMenuOnly;
+      syncFrameworkLockUI();
     };
+
+    const fwTypeSelect = stage.querySelector("#rf-framework-type");
+    const fwLockBanner = stage.querySelector("#rf-fw-ing-lock-banner");
+    const addIngGroupBtn = stage.querySelector("#rf-add-ing-group");
+    const ingGroupsEl = stage.querySelector("#rf-ing-groups");
+
+    function syncFrameworkLockUI() {
+      const isMenuOnly = Boolean(showMenuCb?.checked && menuOnlyCb?.checked);
+      const locked = !isMenuOnly && fwTypeSelect?.value === "sourdough";
+      if (fwLockBanner) fwLockBanner.hidden = !locked;
+      if (addIngGroupBtn) addIngGroupBtn.hidden = locked;
+      if (ingGroupsEl) {
+        ingGroupsEl.classList.toggle("is-locked", locked);
+        ingGroupsEl.querySelectorAll("input, textarea, button").forEach((el) => {
+          el.disabled = locked;
+        });
+      }
+    }
+
     showMenuCb?.addEventListener("change", syncMenuOnlyUI);
     menuOnlyCb?.addEventListener("change", syncMenuOnlyUI);
+    fwTypeSelect?.addEventListener("change", syncFrameworkLockUI);
     syncMenuOnlyUI();
 
     /* --- Tag-Chip Autocomplete --- */
@@ -763,11 +802,19 @@
         }))
         .filter((g) => g.steps.length > 0 || g.label);
 
+      const showOnMenuVal = stage.querySelector("#rf-show-menu").checked;
+      const menuOnlyVal = showOnMenuVal && Boolean(stage.querySelector("#rf-menu-only")?.checked);
+      const notesVal = menuOnlyVal ? "" : stage.querySelector("#rf-notes").value.trim();
+
       const fwType = stage.querySelector("#rf-framework-type")?.value || "";
+      let fwParams = recipe?.framework?.type === fwType ? { ...(recipe.framework.params || {}) } : {};
+      if (fwType === "sourdough" && Object.keys(fwParams).length) {
+        fwParams = { ...fwParams, notes: notesVal };
+      }
       const framework = fwType
         ? {
             type: fwType,
-            params: recipe?.framework?.type === fwType ? recipe.framework.params || {} : {},
+            params: fwParams,
           }
         : null;
 
@@ -792,9 +839,6 @@
         return;
       }
 
-      const showOnMenuVal = stage.querySelector("#rf-show-menu").checked;
-      const menuOnlyVal = showOnMenuVal && Boolean(stage.querySelector("#rf-menu-only")?.checked);
-
       const payload = {
         id: recipeId,
         title,
@@ -817,7 +861,7 @@
             },
         ingredientGroups,
         instructionGroups: menuOnlyVal ? [] : instructionGroups,
-        notes: menuOnlyVal ? "" : stage.querySelector("#rf-notes").value.trim(),
+        notes: notesVal,
         createdAt: isEdit ? recipe?.createdAt : undefined,
       };
 

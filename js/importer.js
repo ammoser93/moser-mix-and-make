@@ -139,6 +139,13 @@
     };
   }
 
+  function stripJsonCodeFences(raw) {
+    let text = String(raw || "").trim();
+    const fenceMatch = text.match(/^```(?:json)?\s*\r?\n([\s\S]*?)\r?\n```\s*$/i);
+    if (fenceMatch) text = fenceMatch[1].trim();
+    return text;
+  }
+
   function parseJsonPayload(parsed) {
     if (!parsed || typeof parsed !== "object") {
       throw new Error("JSON must be a recipe object, an array of recipes, or a { recipes: [...] } bundle.");
@@ -358,13 +365,13 @@
       <div class="toolbar" ${draft || (batch && batch.length) ? 'style="margin-top:1.75rem;"' : ""}>
         <div class="pill-bar" role="tablist" aria-label="Import method">
           <button type="button" class="pill ${tab === "text" ? "is-active" : ""}" data-imp-tab="text">Paste Recipe Text</button>
-          <button type="button" class="pill ${tab === "json" ? "is-active" : ""}" data-imp-tab="json">Import JSON File</button>
+          <button type="button" class="pill ${tab === "json" ? "is-active" : ""}" data-imp-tab="json">Import JSON</button>
           <button type="button" class="pill ${tab === "bookmarklet" ? "is-active" : ""}" data-imp-tab="bookmarklet">Web Bookmarklet</button>
         </div>
       </div>
 
       ${tab === "text" ? renderTextTab(uiState) : ""}
-      ${tab === "json" ? renderJsonTab(canEdit) : ""}
+      ${tab === "json" ? renderJsonTab(uiState) : ""}
       ${tab === "bookmarklet" ? renderBookmarkletCard(uiState) : ""}
 
       <p class="modal-error" id="imp-error" role="alert" ${uiState.error ? "" : "hidden"}>${escapeHtml(uiState.error || "")}</p>
@@ -422,12 +429,35 @@
     `;
   }
 
-  function renderJsonTab(canEdit) {
+  function renderJsonTab(uiState) {
     return `
-      <div class="drop-frame">
-        <h2 class="drop-frame__title">Import Single or Batch Recipe JSON</h2>
+      <form id="imp-json-paste-form" class="inline-editor-card">
+        <div class="grocery-panel__head" style="margin-bottom:0.5rem;">
+          <div>
+            <p class="section-label" style="margin-bottom:0.2rem;">From Another AI Chat or Clipboard</p>
+            <h2 class="eink-card__title" style="margin:0;">Paste Recipe JSON</h2>
+          </div>
+          <a class="btn btn--ghost btn--small" href="#guide">AI Prompt Template →</a>
+        </div>
+        <label class="field-label">
+          <span>Paste a single recipe object, a JSON array, or a <code>{ "recipes": [...] }</code> bundle (code fences are stripped automatically)</span>
+          <textarea
+            id="imp-json-input"
+            class="field-textarea"
+            rows="8"
+            placeholder='{"title": "Slow Cooker Chicken Fajitas", "tags": ["Entrees"], "showOnMenu": true, "ingredientGroups": [...], "instructionGroups": [...]}'
+          >${escapeHtml(uiState.rawJson || "")}</textarea>
+        </label>
+        <div class="form-actions" style="margin-top:0.85rem; padding-top:0.85rem;">
+          <button type="submit" class="btn btn--primary">Parse Pasted JSON</button>
+          <button type="button" class="btn btn--ghost" id="imp-json-clear">Clear</button>
+        </div>
+      </form>
+
+      <div class="drop-frame" style="margin-top:1.1rem;">
+        <h2 class="drop-frame__title">Or Upload a .json File</h2>
         <p class="drop-frame__hint">
-          Upload a Moser Mix &amp; Make recipe JSON file (single recipe or batch bundle, e.g. from Google Drive or handwritten card batches). You'll get a preview before saving.
+          Upload a Moser Mix &amp; Make recipe JSON file (single recipe or batch bundle). You'll get a preview before saving.
         </p>
         <label class="btn btn--primary" style="cursor:pointer;">
           Choose JSON File
@@ -687,7 +717,7 @@
       try {
         const trimmed = uiState.rawText.trim();
         if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-          throw new Error("That looks like JSON — use the 'Import JSON File' tab to upload recipe JSON files.");
+          throw new Error("That looks like JSON — use the 'Import JSON' tab to paste or upload recipe JSON.");
         }
         uiState.draftRecipe = parsePlainTextRecipe(uiState.rawText);
         uiState.draftBatch = null;
@@ -698,13 +728,29 @@
       }
     });
 
+    stage.querySelector("#imp-json-paste-form")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      uiState.rawJson = stage.querySelector("#imp-json-input")?.value || "";
+      uiState.error = "";
+      try {
+        const cleaned = stripJsonCodeFences(uiState.rawJson);
+        if (!cleaned) throw new Error("Paste some recipe JSON first.");
+        const parsed = JSON.parse(cleaned);
+        applyNormalizedList(parseJsonPayload(parsed));
+        onRerender();
+      } catch (err) {
+        uiState.error = err?.message || "Could not parse pasted JSON. Make sure it is valid JSON.";
+        onRerender();
+      }
+    });
+
     stage.querySelector("#imp-json-file")?.addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
       uiState.error = "";
       try {
         const text = await file.text();
-        const parsed = JSON.parse(text);
+        const parsed = JSON.parse(stripJsonCodeFences(text));
         applyNormalizedList(parseJsonPayload(parsed));
         onRerender();
       } catch (err) {
@@ -718,11 +764,18 @@
     const clearInputs = () => {
       uiState.url = "";
       uiState.rawText = "";
+      uiState.rawJson = "";
       uiState.draftRecipe = null;
       uiState.batchActions = null;
       uiState.singleAction = "copy";
       uiState.error = "";
     };
+
+    stage.querySelector("#imp-json-clear")?.addEventListener("click", () => {
+      uiState.draftBatch = null;
+      clearInputs();
+      onRerender();
+    });
 
     stage.querySelector("#imp-text-clear")?.addEventListener("click", () => {
       uiState.draftBatch = null;
@@ -920,6 +973,7 @@
     renderView,
     bindEvents,
     parseJsonPayload,
+    stripJsonCodeFences,
     buildBookmarkletHref,
     decodeBookmarkletPayload,
   };

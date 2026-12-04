@@ -9,6 +9,7 @@ Built as a fast, zero-build **HTML / CSS / JavaScript** Progressive Web App (PWA
 ## Quick Links
 
 - [How Every Page Works](#how-every-page-works)
+- [AI Recipe-to-JSON Prompt & Template](#ai-recipe-to-json-prompt--template)
 - [Storybook Menu Art Workflow & Prompt](#storybook-menu-art-workflow--prompt)
 - [Running Locally](#running-locally-with-real-firebase-login)
 - [Deploying Updates](#deploying-updates-github-pages--pwa-cache)
@@ -104,8 +105,8 @@ Zero-AI, browser-only recipe importing in three modes:
    - When running on `localhost`, a **Localhost / Live Site** switcher lets you generate a bookmarklet targeting either environment.
 2. **Paste Recipe Text:**
    - Copy and paste plain text from any website, document, or note. The parser automatically extracts title, metadata, grouped ingredients, and instructions into a live preview with **Review in Editor**, **Save to Recipes**, and **Clear** actions.
-3. **Import JSON File (Single & Batch):**
-   - Upload any Moser Mix & Make single recipe or batch bundle JSON.
+3. **Import JSON (Paste or File Upload):**
+   - Paste JSON straight from another AI chat (Markdown code fences are stripped automatically) **or** upload any Moser Mix & Make single recipe or batch bundle `.json` file.
    - **Smart Duplicate Handling:** Batch previews inspect your live Firestore library and let you choose per-row actions (**`Add New`**, **`Skip (Omit)`**, **`Save as New Copy`**, or **`Overwrite Existing`**), with exact title matches defaulting safely to `Skip`, clickable match badges that open the existing recipe in a new tab, and 1-click **`Include All New`** / **`Skip All Duplicates`** controls.
 
 ### 7. Admin (`#admin`)
@@ -118,6 +119,75 @@ Visible only when signed in with an email listed in Firestore's private `admins/
 - **Manual Backups & Restore:**
   - **Back Up Now:** Downloads a complete timestamped JSON snapshot (`recipes`, `pantry`, `settings`, `weeklyMenu`).
   - **Restore from Backup JSON:** Upload any manual or Google Drive backup JSON to merge-restore cleanly via atomic Firestore batches.
+
+---
+
+## AI Recipe-to-JSON Prompt & Template
+
+When you develop or tweak a recipe in another AI chat (ChatGPT, Gemini, Claude, etc.), paste the prompt below at the end of that conversation to get clean, ready-to-import JSON. Then copy the AI's JSON response straight into **Import → Import JSON → Paste Recipe JSON** (no need to save a `.json` file first!).
+
+```text
+Convert the recipe we just built into a single valid JSON object (or a JSON array if there are multiple recipes) matching the exact Moser Mix & Make schema below. Return ONLY valid JSON so I can paste it straight into my app's JSON importer.
+
+Rules:
+- "id": lowercase kebab-case slug derived from the title (e.g. "slow-cooker-chicken-fajitas").
+- "title": clean recipe title (no "Recipe:" prefix).
+- "subtitle": optional 1-sentence short summary (or "").
+- "tags": pick 1-3 matching tags ONLY from this household list when applicable:
+  ["Entrees", "Sides", "Breakfast", "Bread & Dough", "Sourdough", "Dessert", "Mixes & Sauces", "Canning & Pickles", "Freezer-Friendly", "Validate"]
+- "showOnMenu": true for meals/breakfasts/sides/snacks kids might pick on the Weekly Menu; false for spice mixes, sauces, or canning staples.
+- "menuOnly": false for full recipes (only true for quick staples with no steps).
+- "ingredientGroups": array of { "label": "", "items": ["..."] }. Use label "" for a single group, or named labels like "Marinade" / "Sauce" for multi-part recipes. Keep each ingredient as one clean plain-text string with amounts and notes.
+- "instructionGroups": array of { "label": "", "steps": [{ "text": "..." }] }. Use label "" for main steps, or named labels like "Freezer Instructions" for extra sections. Optional "substeps": ["..."] may be added inside a step object if helpful.
+- "notes": freeform tips, storage, or substitution notes (use "\n" for line breaks, or "").
+- "meta": { "prepTime": "", "cookTime": "", "yield": "", "sourceName": "", "sourceUrl": "" } (leave unknown fields as "").
+- "imageUrl": "" (leave blank unless a direct image URL was provided).
+- "framework": null (unless explicitly linked to "sourdough" or "chili").
+
+Exact JSON shape:
+{
+  "id": "example-recipe-slug",
+  "title": "Example Recipe Title",
+  "subtitle": "",
+  "tags": ["Entrees"],
+  "showOnMenu": true,
+  "menuOnly": false,
+  "ingredientGroups": [
+    {
+      "label": "",
+      "items": [
+        "1 lb chicken breast, diced",
+        "1 Tbsp olive oil"
+      ]
+    }
+  ],
+  "instructionGroups": [
+    {
+      "label": "",
+      "steps": [
+        { "text": "Heat oil in a large skillet over medium-high heat." },
+        {
+          "text": "Cook until golden, then finish:",
+          "substeps": [
+            "Stir in seasoning",
+            "Simmer 5 minutes until thickened"
+          ]
+        }
+      ]
+    }
+  ],
+  "notes": "",
+  "meta": {
+    "prepTime": "15 min",
+    "cookTime": "25 min",
+    "yield": "4 servings",
+    "sourceName": "",
+    "sourceUrl": ""
+  },
+  "imageUrl": "",
+  "framework": null
+}
+```
 
 ---
 

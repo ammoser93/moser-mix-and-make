@@ -1120,9 +1120,12 @@
   function renderMenuView() {
     const allRecipes = state.recipes;
     const menuRecipes = allRecipes.filter((r) => r.showOnMenu !== false);
+    const pickedRecipes = menuRecipes.filter((r) => state.weeklyPicks.has(r.id));
     const hasBasics = menuRecipes.some((r) => r.menuOnly);
+    const PICKED_CAT = "__picked__";
     const availableTags = [
       "All",
+      PICKED_CAT,
       ...(hasBasics ? ["Quick & Basics"] : []),
       ...new Set(menuRecipes.flatMap((r) => getRecipeTags(r))),
     ];
@@ -1130,11 +1133,11 @@
 
     const filtered = menuRecipes.filter((r) => {
       if (state.menuCategory === "All") return true;
+      if (state.menuCategory === PICKED_CAT) return state.weeklyPicks.has(r.id);
       if (state.menuCategory === "Quick & Basics") return Boolean(r.menuOnly);
       return getRecipeTags(r).includes(state.menuCategory);
     });
 
-    const pickedRecipes = menuRecipes.filter((r) => state.weeklyPicks.has(r.id));
     const pickedNames = pickedRecipes.map((r) => r.title).join(" · ");
 
     return `
@@ -1162,12 +1165,18 @@
       <div class="toolbar">
         <div class="pill-bar" role="group" aria-label="Filter menu by tag">
           ${availableTags
-            .map(
-              (tag) => `
+            .map((tag) => {
+              const label =
+                tag === PICKED_CAT
+                  ? pickedRecipes.length
+                    ? `Picked (${pickedRecipes.length})`
+                    : "Picked"
+                  : tag;
+              return `
             <button type="button" class="pill ${state.menuCategory === tag ? "is-active" : ""}" data-menu-cat="${escapeHtml(tag)}">
-              ${escapeHtml(tag)}
-            </button>`
-            )
+              ${escapeHtml(label)}
+            </button>`;
+            })
             .join("")}
         </div>
       </div>
@@ -1218,7 +1227,11 @@
                     </article>`;
                 })
                 .join("")
-            : `<p class="empty-state" style="grid-column:1/-1;">${isLive() ? "Connected to Firebase! No menu recipes yet — we'll import your Google Drive recipes in Phase 5." : "No meals match this filter."}</p>`
+            : `<p class="empty-state" style="grid-column:1/-1;">${
+                state.menuCategory === PICKED_CAT
+                  ? "No meals picked for this week yet — switch to All and tap any meal to pick it."
+                  : "No meals match this filter."
+              }</p>`
         }
       </div>
 
@@ -1399,6 +1412,11 @@
     });
 
     stage.querySelector("#clear-picks")?.addEventListener("click", () => {
+      const count = state.weeklyPicks.size;
+      const label = count === 1 ? "1 picked meal" : `all ${count} picked meals`;
+      if (!window.confirm(`Clear ${label} and checked grocery items for this week?`)) {
+        return;
+      }
       state.weeklyPicks.clear();
       state.checkedGroceryKeys.clear();
       state.showGroceryList = false;

@@ -3031,6 +3031,154 @@ button {
   margin: 1.75rem 0;
 }
 
+/* --------------------------------------------------------------------------
+   Feature 19: Cook Log & Recipe Iteration Journal
+   -------------------------------------------------------------------------- */
+
+.cook-log {
+  margin-top: 2.25rem;
+  padding: 1rem 1.15rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+}
+
+.cook-log__summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-family: var(--font-sans);
+}
+
+.cook-log__summary::-webkit-details-marker {
+  display: none;
+}
+
+.cook-log__summary::after {
+  content: "▸";
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+  transition: transform 0.15s ease;
+}
+
+.cook-log[open] > .cook-log__summary::after {
+  transform: rotate(90deg);
+}
+
+.cook-log__summary-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cook-log__title {
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.cook-log__last {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.cook-log__body {
+  margin-top: 0.9rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--rule);
+}
+
+.cook-log__toolbar {
+  margin-bottom: 0.85rem;
+}
+
+.cook-log__form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  margin-bottom: 1rem;
+  background-color: var(--bg-page);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-md);
+  font-family: var(--font-sans);
+}
+
+.cook-log__form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+}
+
+.cook-log__form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.fw-log-drawer {
+  margin-top: -0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.cook-log__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.cook-log__entry {
+  padding: 0.75rem 0.9rem;
+  background-color: var(--bg-page);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+}
+
+.cook-log__entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+  font-family: var(--font-sans);
+}
+
+.cook-log__date {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.cook-log__entry-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.cook-log__notes {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 0.95rem;
+  line-height: 1.55;
+  color: var(--ink-primary);
+}
+
+.cook-log__empty {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .menu-card.just-picked,
   .menu-card.is-picked .menu-card__stamp,

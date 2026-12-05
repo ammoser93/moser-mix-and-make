@@ -113,8 +113,8 @@
     - egg muffins
 
 ## Feature 19: Cook Log & Recipe Iteration Journal
-- [ ] **Cook Log on every recipe (`cookLog[]`)** — collapsible dated kitchen journal at the bottom of any recipe (`+ Log a Cook` with date, quick verdict like `Keeper` / `Tweak Next Time`, and notes on ingredient swaps or tweaks made with what's on hand — e.g. refined-sugar-free swaps, soup/bread adjustments)
-- [ ] **Log from Calculator & Promote to Base** — 1-tap `Log This Batch` inside Sourdough (and future scalers) to record exact baked weights/ratios, making it easy to review past cooks and promote winning tweaks into the base recipe over time
+- [x] **Cook Log on every recipe (`cookLog[]`)** — dated kitchen journal at the bottom of every recipe page (auto-expanded when entries exist; Date + Notes with add, inline edit, and delete synced to Firestore via `saveRecipeCookLog`, preserved across Recipe Editor edits)
+- [x] **Log This Batch from Sourdough Calculator** — 1-tap `Log This Batch` in the Linked Recipe bar pre-fills a readable flour/hydration/starter/inclusions summary + date and saves straight into the linked recipe's Cook Log
 
 ## Feature 20:
 - [ ] **Tag another recipe in the database** - When entering in a recipe, allow a symbol like @... to tag and pull up a menu to choose recipes from the database

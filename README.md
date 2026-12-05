@@ -63,7 +63,8 @@ Your full searchable household recipe book and distraction-free cooking view:
   - Tap any ingredient or step to check it off locally while cooking.
   - **Keep Screen Awake:** Uses the browser Screen Wake Lock API so your phone/tablet screen won't dim mid-recipe.
   - **Share Icon:** Next to the recipe title — opens the native share sheet on mobile PWA, or copies the direct `#recipe/<id>` link on desktop.
-  - **Open in Calculator →:** Appears automatically on recipes linked to a cooking framework (`Sourdough` or `Chili`).
+  - **Cook Log (`cookLog[]`):** Dated kitchen journal at the bottom of every recipe (expanded automatically when entries exist) for logging ingredient swaps, refined-sugar-free experiments, and baking tweaks over time — with add, edit, and delete right on the recipe page.
+  - **Open in Calculator →:** Appears automatically on recipes linked to the Sourdough Baker's Calculator.
 - **Recipe Editor (`#recipe-new`, `#recipe-edit`):**
   - **Duplicate Detection:** Live warnings as you type if an exact or very similar recipe title already exists, plus overwrite protection (auto-generating `-2`, `-3` slugs when needed).
   - **`Show on Weekly Menu` & `Menu Only`:** Checking **`Show on Weekly Menu`** reveals a compact **`Menu Only`** option for quick staples, collapsing the form down to Title, Tags, Photo, and Ingredients.
@@ -89,7 +90,7 @@ Interactive kitchen calculators built in the same Kindle e-reader theme:
 
 - **Sourdough Baker's Calculator (`#framework/sourdough`):**
   - Multi-flour auto-balancing to 100%, bidirectional percentage (`%`) and gram (`g`) editing, starter/water/salt/honey defaults (`100% / 60% / 2% / 10% / 5%`), custom inclusions, editable total dough weight, `×½` / `×2` quick scaling, **Reset**, and **Copy Summary**.
-  - **Recipe ↔ Calculator Linking:** Linked sourdough recipes (`framework.type === "sourdough"`) appear in the Linked Recipe selector. Pin your go-to loaf with the **1-tap Default Star (`★`)** so it opens first automatically (`settings/frameworks`). Use **Update Recipe** to sync calculator ratios back to the recipe (preserving custom yields and syncing Notes both ways) or **Save as New Recipe** for variations. While linked to Sourdough, Ingredients are locked read-only in the Recipe Editor so everything stays in sync.
+  - **Recipe ↔ Calculator Linking:** Linked sourdough recipes (`framework.type === "sourdough"`) appear in the Linked Recipe selector. Pin your go-to loaf with the **1-tap Default Star (`★`)** so it opens first automatically (`settings/frameworks`). Use **Log This Batch** to save a dated, readable summary of your current dough weights/ratios directly into the recipe's Cook Log, **Update Recipe** to sync calculator ratios back to the recipe (preserving custom yields and syncing Notes both ways), or **Save as New Recipe** for variations. While linked to Sourdough, Ingredients are locked read-only in the Recipe Editor so everything stays in sync.
 - **Chili Batch Scaler (`#framework/chili`):**
   - Standalone read-only batch scaler from **1 to 6 lb** of meat, toggling between **Raw Ground Beef** vs. **Leftover Roast**, **Standard** vs. **Extra Thick**, and **Individual Spices** vs. **Pint-Jar Blend**, with live freezer-meat hints from your Pantry and **Copy Batch**.
 

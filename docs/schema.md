@@ -68,6 +68,15 @@ Matches the household Google Drive template (**Title → Ingredients → Instruc
 
   "notes": "Fresh-milled flour absorbs water slowly; overnight rest develops gluten with no kneading.",
 
+  "cookLog": [
+    {
+      "id": "log-1733340000000-ab12",
+      "date": "2026-12-04",
+      "notes": "500g flour (Bread Flour 100%) · Water 65% (325g) — great oven spring!",
+      "createdAt": "2026-12-04T20:00:00Z"
+    }
+  ],
+
   "meta": {
     "prepTime": "",
     "cookTime": "",

@@ -127,6 +127,24 @@
      Recipes Collection (recipes/{recipeId})
      ------------------------------------------------------------------------ */
 
+  function normalizeCookLog(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((entry) => entry && typeof entry === "object")
+      .map((entry, idx) => ({
+        id: String(entry.id || `log-${idx}-${Date.now()}`),
+        date: String(entry.date || "").trim().slice(0, 10),
+        notes: String(entry.notes || "").trim(),
+        createdAt: String(entry.createdAt || ""),
+      }))
+      .filter((entry) => entry.notes || entry.date)
+      .sort((a, b) => {
+        const dCmp = (b.date || "").localeCompare(a.date || "");
+        if (dCmp !== 0) return dCmp;
+        return (b.createdAt || "").localeCompare(a.createdAt || "");
+      });
+  }
+
   function normalizeRecipe(docId, data) {
     const raw = data || {};
     return {
@@ -153,6 +171,7 @@
       ingredientGroups: Array.isArray(raw.ingredientGroups) ? raw.ingredientGroups : [],
       instructionGroups: Array.isArray(raw.instructionGroups) ? raw.instructionGroups : [],
       notes: raw.notes || "",
+      cookLog: normalizeCookLog(raw.cookLog),
       createdAt: raw.createdAt || "",
       updatedAt: raw.updatedAt || "",
     };
@@ -235,6 +254,16 @@
       .collection("recipes")
       .doc(recipeId)
       .set({ favorite: Boolean(favorite) }, { merge: true });
+  }
+
+  async function saveRecipeCookLog(recipeId, cookLog) {
+    if (!init()) throw new Error("Firebase not initialized.");
+    const clean = normalizeCookLog(cookLog);
+    await db
+      .collection("recipes")
+      .doc(recipeId)
+      .set({ cookLog: clean, updatedAt: nowIso() }, { merge: true });
+    return clean;
   }
 
   async function batchImportRecipes(recipes) {
@@ -615,6 +644,7 @@
     saveRecipe,
     deleteRecipe,
     setRecipeFavorite,
+    saveRecipeCookLog,
     batchImportRecipes,
     subscribeMasterTags,
     saveMasterTags,

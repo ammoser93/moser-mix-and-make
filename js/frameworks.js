@@ -261,6 +261,32 @@
     };
   }
 
+  function buildSourdoughBatchLogSummary(dough) {
+    const clean = sanitizeSourdough(dough);
+    const m = sourdoughMetrics(clean);
+    const pctToG = (pct) => (clean.totalFlour * pct) / 100;
+    const hasWeight = clean.totalFlour > 0;
+    const fmtPart = (name, pct) =>
+      hasWeight
+        ? `${name} ${formatNum(pct, 1)}% (${formatNum(pctToG(pct), 0)}g)`
+        : `${name} ${formatNum(pct, 1)}%`;
+
+    const flourParts = clean.flours.map((f) => fmtPart(f.name || "Flour", f.pct)).join(" + ");
+    const parts = [
+      hasWeight ? `${formatNum(clean.totalFlour, 0)}g flour (${flourParts})` : flourParts,
+      ...CORE_ORDER.map((k) => fmtPart(clean.core[k].name, clean.core[k].pct)),
+      ...clean.inclusions
+        .filter((i) => i.name || i.pct > 0)
+        .map((i) => fmtPart(i.name || "Inclusion", i.pct)),
+    ];
+
+    const summaryLine = hasWeight
+      ? `${parts.join(" · ")} → ${formatNum(m.totalWeight, 0)}g total dough`
+      : `${parts.join(" · ")} (${formatNum(m.totalPct, 1)}% total)`;
+
+    return clean.notes.trim() ? `${summaryLine}\n${clean.notes.trim()}` : summaryLine;
+  }
+
   function buildSourdoughUpdatedRecipe(rec, dough) {
     const clean = sanitizeSourdough(dough);
     const m = sourdoughMetrics(clean);
@@ -281,7 +307,7 @@
     };
   }
 
-  function renderSourdoughView({ recipes, linkedRecipeId, defaultRecipeId, canEdit, justUpdated }) {
+  function renderSourdoughView({ recipes, linkedRecipeId, defaultRecipeId, canEdit, justUpdated, justLogged }) {
     const linkedRecipes = sortLinkedRecipes(recipes, "sourdough", defaultRecipeId);
     const activeRecipe = resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId, defaultRecipeId);
 
@@ -305,7 +331,9 @@
         defaultRecipeId,
         canEdit,
         allowReset: true,
+        allowLogBatch: true,
         justUpdated,
+        justLogged,
       })}
 
       <section class="calc-hero">
@@ -398,7 +426,7 @@
     `;
   }
 
-  function bindSourdoughEvents(stage, { recipes, linkedRecipeId, defaultRecipeId, canEdit, onSelectRecipeId, onSetDefaultRecipe, onUpdateRecipe, onSaveAsNewRecipe }) {
+  function bindSourdoughEvents(stage, { recipes, linkedRecipeId, defaultRecipeId, canEdit, onSelectRecipeId, onSetDefaultRecipe, onLogBatch, onUpdateRecipe, onSaveAsNewRecipe }) {
     const linkedRecipes = sortLinkedRecipes(recipes, "sourdough", defaultRecipeId);
     let activeRecipe = resolveInitialLinkedRecipe(linkedRecipes, linkedRecipeId, defaultRecipeId);
 
@@ -720,6 +748,12 @@
       onSetDefault: async (nextDefaultId) => {
         if (onSelectRecipeId && activeRecipe) onSelectRecipeId(activeRecipe.id);
         if (onSetDefaultRecipe) await onSetDefaultRecipe(nextDefaultId);
+      },
+      getBatchLogSummary: () => buildSourdoughBatchLogSummary(dough),
+      onLogBatch: async (rec, entry) => {
+        if (!rec || !onLogBatch) return;
+        if (onSelectRecipeId) onSelectRecipeId(rec.id);
+        await onLogBatch(rec.id, entry);
       },
       onUpdate: async (rec) => {
         if (!rec) return;
@@ -1143,7 +1177,12 @@
       : `<svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2.5 14.9 8.6 21.6 9.5 16.7 14.2 17.9 20.9 12 17.7 6.1 20.9 7.3 14.2 2.4 9.5 9.1 8.6 12 2.5"/></svg>`;
   }
 
-  function renderRecipeLinkBar({ linkedRecipes, activeRecipe, defaultRecipeId, canEdit, allowReset, justUpdated }) {
+  function getLocalTodayIso() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function renderRecipeLinkBar({ linkedRecipes, activeRecipe, defaultRecipeId, canEdit, allowReset, allowLogBatch, justUpdated, justLogged }) {
     if (!linkedRecipes.length && !canEdit) return "";
 
     const isStarred = Boolean(activeRecipe && defaultRecipeId && activeRecipe.id === defaultRecipeId);
@@ -1196,6 +1235,11 @@
           ${
             canEdit
               ? `
+                ${
+                  allowLogBatch
+                    ? `<button type="button" id="fw-log-batch-btn" class="btn btn--sm" ${activeRecipe ? "" : "hidden"}>${justLogged ? "Logged ✓" : "Log This Batch"}</button>`
+                    : ""
+                }
                 <button type="button" id="fw-update-recipe-btn" class="btn btn--sm" ${activeRecipe ? "" : "hidden"}>${justUpdated ? "Updated ✓" : "Update Recipe"}</button>
                 <button type="button" id="fw-save-new-btn" class="btn btn--primary btn--sm">Save as New Recipe</button>
               `
@@ -1203,13 +1247,40 @@
           }
         </div>
       </div>
+      ${
+        canEdit && allowLogBatch
+          ? `<form id="fw-log-drawer" class="cook-log__form fw-log-drawer" hidden>
+               <div class="cook-log__form-row">
+                 <label class="field-label" style="max-width:190px;">
+                   <span>Bake Date</span>
+                   <input type="date" id="fw-log-date" class="field-input field-input--sm" value="${escapeHtml(getLocalTodayIso())}" required />
+                 </label>
+                 <span class="field-hint" style="margin:0; align-self:flex-end;">Saves into this linked recipe's Cook Log.</span>
+               </div>
+               <label class="field-label">
+                 <span>Batch Summary &amp; Notes</span>
+                 <textarea id="fw-log-notes" class="field-textarea" rows="3" required></textarea>
+               </label>
+               <div class="cook-log__form-actions">
+                 <button type="submit" class="btn btn--primary btn--sm" id="fw-log-save-btn">Save to Cook Log</button>
+                 <button type="button" class="btn btn--ghost btn--sm" id="fw-log-cancel-btn">Cancel</button>
+               </div>
+             </form>`
+          : ""
+      }
     `;
   }
 
-  function bindRecipeLinkBar(stage, { recipes, initialRecipe, defaultRecipeId, onPickRecipe, onSetDefault, onUpdate, onSaveAsNew }) {
+  function bindRecipeLinkBar(stage, { recipes, initialRecipe, defaultRecipeId, onPickRecipe, onSetDefault, getBatchLogSummary, onLogBatch, onUpdate, onSaveAsNew }) {
     const sel = stage.querySelector("#fw-recipe-select");
     const starBtn = stage.querySelector("#fw-default-btn");
     const link = stage.querySelector("#fw-view-recipe-link");
+    const logBtn = stage.querySelector("#fw-log-batch-btn");
+    const logDrawer = stage.querySelector("#fw-log-drawer");
+    const logDateInput = stage.querySelector("#fw-log-date");
+    const logNotesInput = stage.querySelector("#fw-log-notes");
+    const logSaveBtn = stage.querySelector("#fw-log-save-btn");
+    const logCancelBtn = stage.querySelector("#fw-log-cancel-btn");
     const updateBtn = stage.querySelector("#fw-update-recipe-btn");
     const saveNewBtn = stage.querySelector("#fw-save-new-btn");
     let current = initialRecipe || null;
@@ -1242,6 +1313,8 @@
         link.hidden = !current;
         if (current) link.href = `#recipe/${encodeURIComponent(current.id)}`;
       }
+      if (logBtn) logBtn.hidden = !current;
+      if (logDrawer && !current) logDrawer.hidden = true;
       if (updateBtn) updateBtn.hidden = !current;
       if (sel && sel.tagName === "SELECT") {
         const existingPlaceholder = sel.querySelector("[data-reset-placeholder]");
@@ -1263,6 +1336,56 @@
       }
       syncStarUI();
     }
+
+    logBtn?.addEventListener("click", () => {
+      if (!current || !logDrawer) return;
+      if (!logDrawer.hidden) {
+        logDrawer.hidden = true;
+        return;
+      }
+      if (logDateInput) logDateInput.value = getLocalTodayIso();
+      if (logNotesInput) {
+        logNotesInput.value = typeof getBatchLogSummary === "function" ? getBatchLogSummary() : "";
+      }
+      logDrawer.hidden = false;
+      logNotesInput?.focus();
+    });
+
+    logCancelBtn?.addEventListener("click", () => {
+      if (logDrawer) logDrawer.hidden = true;
+    });
+
+    logDrawer?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!current || !onLogBatch) return;
+      const date = (logDateInput?.value || getLocalTodayIso()).trim().slice(0, 10);
+      const notes = (logNotesInput?.value || "").trim();
+      if (!notes) {
+        logNotesInput?.focus();
+        return;
+      }
+      if (logSaveBtn) {
+        logSaveBtn.disabled = true;
+        logSaveBtn.textContent = "Saving…";
+      }
+      try {
+        await onLogBatch(current, { date, notes });
+        logDrawer.hidden = true;
+        if (logBtn) {
+          logBtn.textContent = "Logged ✓";
+          setTimeout(() => {
+            logBtn.textContent = "Log This Batch";
+          }, 2000);
+        }
+      } catch (err) {
+        alert(err?.message || "Could not log batch.");
+      } finally {
+        if (logSaveBtn) {
+          logSaveBtn.disabled = false;
+          logSaveBtn.textContent = "Save to Cook Log";
+        }
+      }
+    });
 
     if (sel && sel.tagName === "SELECT") {
       sel.addEventListener("change", () => {

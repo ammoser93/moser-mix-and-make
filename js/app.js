@@ -894,6 +894,29 @@
             await window.MoserDB.setFrameworkDefault(fwId, next);
           }
         };
+        const onLogBatch = async (recipeId, { date, notes }) => {
+          const target = state.recipes.find((r) => r.id === recipeId);
+          if (!target) throw new Error("Linked recipe not found.");
+          state.frameworkRecipeId = recipeId;
+          state.frameworkJustLogged = true;
+          clearTimeout(state._fwLogFlashTimer);
+          state._fwLogFlashTimer = setTimeout(() => {
+            state.frameworkJustLogged = false;
+            const btn = document.getElementById("fw-log-batch-btn");
+            if (btn) btn.textContent = "Log This Batch";
+          }, 2000);
+          const entry = {
+            id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            date: String(date || getLocalTodayIso()).trim().slice(0, 10),
+            notes: String(notes || "").trim(),
+            createdAt: new Date().toISOString(),
+          };
+          const nextLogs = [entry, ...(Array.isArray(target.cookLog) ? target.cookLog : [])];
+          target.cookLog = nextLogs;
+          if (canEdit() && window.MoserDB) {
+            await window.MoserDB.saveRecipeCookLog(recipeId, nextLogs);
+          }
+        };
         if (state.frameworkId === "sourdough") {
           stage.innerHTML =
             banner +
@@ -903,6 +926,7 @@
               defaultRecipeId,
               canEdit: canEdit(),
               justUpdated: Boolean(state.frameworkJustUpdated),
+              justLogged: Boolean(state.frameworkJustLogged),
             });
           window.MoserFrameworks.bindSourdoughEvents(stage, {
             recipes: state.recipes,
@@ -911,6 +935,7 @@
             canEdit: canEdit(),
             onSelectRecipeId,
             onSetDefaultRecipe,
+            onLogBatch,
             onUpdateRecipe,
             onSaveAsNewRecipe,
           });
@@ -1668,6 +1693,95 @@
     });
   }
 
+  function getLocalTodayIso() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function formatLogDate(isoDate) {
+    if (!isoDate) return "Undated";
+    const parsed = new Date(`${isoDate}T12:00:00`);
+    if (Number.isNaN(parsed.getTime())) return isoDate;
+    return parsed.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  }
+
+  function renderCookLogSection(recipe) {
+    const logs = Array.isArray(recipe.cookLog) ? recipe.cookLog : [];
+    const editable = canEdit();
+    if (!logs.length && !editable) return "";
+
+    const lastDateLabel = logs.length && logs[0].date ? ` · Last cooked ${formatLogDate(logs[0].date)}` : "";
+
+    return `
+      <details class="cook-log" id="cook-log-details" ${logs.length > 0 ? "open" : ""}>
+        <summary class="cook-log__summary">
+          <div class="cook-log__summary-left">
+            <span class="cook-log__title">Cook Log</span>
+            <span class="tag">${logs.length}</span>
+            ${lastDateLabel ? `<span class="cook-log__last">${escapeHtml(lastDateLabel)}</span>` : ""}
+          </div>
+        </summary>
+
+        <div class="cook-log__body">
+          ${
+            editable
+              ? `
+            <div class="cook-log__toolbar">
+              <button type="button" class="btn btn--sm" id="cook-log-add-btn">+ Log a Cook</button>
+            </div>
+            <form class="cook-log__form" id="cook-log-form" hidden>
+              <input type="hidden" id="cook-log-edit-id" value="" />
+              <div class="cook-log__form-row">
+                <label class="field-label" style="max-width:190px;">
+                  <span>Date</span>
+                  <input type="date" id="cook-log-date" class="field-input field-input--sm" value="${escapeHtml(getLocalTodayIso())}" required />
+                </label>
+              </div>
+              <label class="field-label">
+                <span>What did you tweak, swap, or notice?</span>
+                <textarea id="cook-log-notes" class="field-textarea" rows="3" placeholder="e.g. Swapped brown sugar for 1/2 cup maple syrup; added extra cumin; baked 3 min longer — kids loved it!" required></textarea>
+              </label>
+              <div class="cook-log__form-actions">
+                <button type="submit" class="btn btn--primary btn--sm" id="cook-log-save-btn">Save Entry</button>
+                <button type="button" class="btn btn--ghost btn--sm" id="cook-log-cancel-btn">Cancel</button>
+              </div>
+            </form>`
+              : ""
+          }
+
+          ${
+            logs.length
+              ? `<ol class="cook-log__list">
+                  ${logs
+                    .map(
+                      (entry) => `
+                    <li class="cook-log__entry" data-log-id="${escapeHtml(entry.id)}">
+                      <div class="cook-log__entry-head">
+                        <time class="cook-log__date" datetime="${escapeHtml(entry.date)}">${escapeHtml(formatLogDate(entry.date))}</time>
+                        ${
+                          editable
+                            ? `<div class="cook-log__entry-actions">
+                                 <button type="button" class="btn btn--ghost btn--sm" data-log-edit="${escapeHtml(entry.id)}">Edit</button>
+                                 <button type="button" class="btn btn--ghost btn--sm" data-log-delete="${escapeHtml(entry.id)}">Delete</button>
+                               </div>`
+                            : ""
+                        }
+                      </div>
+                      <p class="cook-log__notes">${escapeHtml(entry.notes).replace(/\n/g, "<br />")}</p>
+                    </li>`
+                    )
+                    .join("")}
+                </ol>`
+              : `<p class="cook-log__empty">No cooks logged yet — use <strong>+ Log a Cook</strong> to track swaps, tweaks, and results over time.</p>`
+          }
+        </div>
+      </details>
+    `;
+  }
+
   function renderRecipeDetailView(recipeId) {
     const recipes = state.recipes;
     const recipe = recipes.find((r) => r.id === recipeId) || recipes[0];
@@ -1815,6 +1929,8 @@
           }
         </section>
       </div>
+
+      ${renderCookLogSection(recipe)}
     `;
   }
 
@@ -1884,6 +2000,117 @@
       } catch {
         window.prompt("Copy recipe link:", shareUrl);
       }
+    });
+
+    /* --- Cook Log Add / Edit / Delete --- */
+    const recipe = state.recipes.find((r) => r.id === state.recipeId);
+    const logDetails = stage.querySelector("#cook-log-details");
+    const logForm = stage.querySelector("#cook-log-form");
+    const logAddBtn = stage.querySelector("#cook-log-add-btn");
+    const logEditId = stage.querySelector("#cook-log-edit-id");
+    const logDateInput = stage.querySelector("#cook-log-date");
+    const logNotesInput = stage.querySelector("#cook-log-notes");
+    const logSaveBtn = stage.querySelector("#cook-log-save-btn");
+    const logCancelBtn = stage.querySelector("#cook-log-cancel-btn");
+
+    const openLogForm = (entry = null) => {
+      if (!logForm) return;
+      if (logDetails) logDetails.open = true;
+      logForm.hidden = false;
+      if (logAddBtn) logAddBtn.hidden = true;
+      if (logEditId) logEditId.value = entry ? entry.id : "";
+      if (logDateInput) logDateInput.value = entry?.date || getLocalTodayIso();
+      if (logNotesInput) logNotesInput.value = entry?.notes || "";
+      if (logSaveBtn) logSaveBtn.textContent = entry ? "Update Entry" : "Save Entry";
+      logNotesInput?.focus();
+    };
+
+    const closeLogForm = () => {
+      if (!logForm) return;
+      logForm.hidden = true;
+      if (logAddBtn) logAddBtn.hidden = false;
+      if (logEditId) logEditId.value = "";
+      if (logNotesInput) logNotesInput.value = "";
+    };
+
+    logAddBtn?.addEventListener("click", () => openLogForm(null));
+    logCancelBtn?.addEventListener("click", closeLogForm);
+
+    logForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!recipe || !canEdit()) return;
+      const notes = (logNotesInput?.value || "").trim();
+      const date = (logDateInput?.value || getLocalTodayIso()).trim().slice(0, 10);
+      if (!notes) {
+        logNotesInput?.focus();
+        return;
+      }
+
+      const editId = logEditId?.value || "";
+      const prevLogs = Array.isArray(recipe.cookLog) ? [...recipe.cookLog] : [];
+      let nextLogs;
+      if (editId) {
+        nextLogs = prevLogs.map((item) => (item.id === editId ? { ...item, date, notes } : item));
+      } else {
+        nextLogs = [
+          {
+            id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            date,
+            notes,
+            createdAt: new Date().toISOString(),
+          },
+          ...prevLogs,
+        ];
+      }
+
+      if (logSaveBtn) {
+        logSaveBtn.disabled = true;
+        logSaveBtn.textContent = "Saving…";
+      }
+      try {
+        const saved =
+          window.MoserDB && isLive()
+            ? await window.MoserDB.saveRecipeCookLog(recipe.id, nextLogs)
+            : nextLogs;
+        recipe.cookLog = saved;
+        render();
+      } catch (err) {
+        alert(err?.message || "Could not save Cook Log entry.");
+        if (logSaveBtn) {
+          logSaveBtn.disabled = false;
+          logSaveBtn.textContent = editId ? "Update Entry" : "Save Entry";
+        }
+      }
+    });
+
+    stage.querySelectorAll("[data-log-edit]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!recipe) return;
+        const entry = (recipe.cookLog || []).find((x) => x.id === btn.dataset.logEdit);
+        if (entry) {
+          openLogForm(entry);
+          logForm?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      });
+    });
+
+    stage.querySelectorAll("[data-log-delete]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (!recipe || !canEdit()) return;
+        if (!window.confirm("Delete this Cook Log entry?")) return;
+        const targetId = btn.dataset.logDelete;
+        const nextLogs = (recipe.cookLog || []).filter((x) => x.id !== targetId);
+        try {
+          const saved =
+            window.MoserDB && isLive()
+              ? await window.MoserDB.saveRecipeCookLog(recipe.id, nextLogs)
+              : nextLogs;
+          recipe.cookLog = saved;
+          render();
+        } catch (err) {
+          alert(err?.message || "Could not delete Cook Log entry.");
+        }
+      });
     });
   }
 

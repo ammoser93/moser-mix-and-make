@@ -862,6 +862,7 @@
         ingredientGroups,
         instructionGroups: menuOnlyVal ? [] : instructionGroups,
         notes: notesVal,
+        cookLog: Array.isArray(recipe?.cookLog) ? recipe.cookLog : [],
         createdAt: isEdit ? recipe?.createdAt : undefined,
       };
 

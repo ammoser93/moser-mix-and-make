@@ -40,6 +40,7 @@
   let liveUnsubs = [];
   let adminUnsub = null;
   let activeEditorGuard = null;
+  let activeDetailMentions = null;
   let lastCommittedHash = window.location.hash || "#home";
   let suppressNextHashGuard = false;
   const SCROLL_STORAGE_KEY = "moser_scroll_memory_v1";
@@ -666,6 +667,21 @@
       .replace(/"/g, "&quot;");
   }
 
+  function renderMentionText(str, { preserveNewlines = false } = {}) {
+    if (window.MoserMentions) {
+      return window.MoserMentions.renderTextWithMentions(str, state.recipes, { preserveNewlines });
+    }
+    const safe = escapeHtml(str);
+    return preserveNewlines ? safe.replace(/\n/g, "<br />") : safe;
+  }
+
+  function plainMentionText(str) {
+    if (window.MoserMentions) {
+      return window.MoserMentions.stripMentionsToPlainText(str, state.recipes);
+    }
+    return String(str || "");
+  }
+
   function renderHeartSvg(filled) {
     return filled
       ? `<svg class="icon-inline" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20.5s-7.5-4.7-9.6-9.2C.9 8.1 2.7 4.5 6.3 4.5c2.1 0 3.7 1.1 4.7 2.6 1-1.5 2.6-2.6 4.7-2.6 3.6 0 5.4 3.6 3.9 6.8-2.1 4.5-9.6 9.2-9.6 9.2z"/></svg>`
@@ -745,6 +761,11 @@
   function render() {
     const stage = document.getElementById("reader-stage");
     if (!stage) return;
+
+    if (activeDetailMentions) {
+      activeDetailMentions.cleanup();
+      activeDetailMentions = null;
+    }
 
     const isWide =
       state.route === "menu" ||
@@ -1312,7 +1333,7 @@
   }
 
   function findPantryMatch(ingredientLine) {
-    const ingWords = new Set(tokenizeFoodWords(ingredientLine));
+    const ingWords = new Set(tokenizeFoodWords(plainMentionText(ingredientLine)));
     if (!ingWords.size || !state.pantry.length) return null;
 
     let best = null;
@@ -1379,7 +1400,7 @@
                   return `
                     <li class="check-list__item ${checked ? "is-checked" : ""}" data-grocery-key="${key}" role="checkbox" aria-checked="${checked}" tabindex="0">
                       <span class="check-box" aria-hidden="true">✓</span>
-                      <span class="check-list__text">${escapeHtml(ing)}${renderPantryMatchBadge(match)}</span>
+                      <span class="check-list__text">${renderMentionText(ing)}${renderPantryMatchBadge(match)}</span>
                     </li>`;
                 })
                 .join("")}
@@ -1466,7 +1487,7 @@
         lines.push(`${r.title}:`);
         getRecipeAllIngredients(r).forEach((ing, i) => {
           const done = state.checkedGroceryKeys.has(`grocery:${r.id}:${i}`);
-          if (!done) lines.push(`- ${ing}`);
+          if (!done) lines.push(`- ${plainMentionText(ing)}`);
         });
         lines.push("");
       });
@@ -1493,8 +1514,12 @@
     };
 
     stage.querySelectorAll("[data-grocery-key]").forEach((el) => {
-      el.addEventListener("click", () => toggleGroceryItem(el));
+      el.addEventListener("click", (e) => {
+        if (e.target.closest("a.recipe-mention-link")) return;
+        toggleGroceryItem(el);
+      });
       el.addEventListener("keydown", (e) => {
+        if (e.target.closest("a.recipe-mention-link")) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           toggleGroceryItem(el);
@@ -1741,8 +1766,8 @@
                 </label>
               </div>
               <label class="field-label">
-                <span>What did you tweak, swap, or notice?</span>
-                <textarea id="cook-log-notes" class="field-textarea" rows="3" placeholder="e.g. Swapped brown sugar for 1/2 cup maple syrup; added extra cumin; baked 3 min longer — kids loved it!" required></textarea>
+                <span>What did you tweak, swap, or notice? <span class="field-opt">(type <code>@</code> to link a recipe)</span></span>
+                <textarea id="cook-log-notes" class="field-textarea" rows="3" data-mention-enabled placeholder="e.g. Swapped brown sugar for 1/2 cup maple syrup; used @Taco Seasoning…" required></textarea>
               </label>
               <div class="cook-log__form-actions">
                 <button type="submit" class="btn btn--primary btn--sm" id="cook-log-save-btn">Save Entry</button>
@@ -1770,7 +1795,7 @@
                             : ""
                         }
                       </div>
-                      <p class="cook-log__notes">${escapeHtml(entry.notes).replace(/\n/g, "<br />")}</p>
+                      <p class="cook-log__notes">${renderMentionText(entry.notes, { preserveNewlines: true })}</p>
                     </li>`
                     )
                     .join("")}
@@ -1878,7 +1903,7 @@
                     return `
                       <li class="check-list__item ${checked ? "is-checked" : ""}" data-check-key="${key}" role="checkbox" aria-checked="${checked}" tabindex="0">
                         <span class="check-box" aria-hidden="true">✓</span>
-                        <span class="check-list__text">${escapeHtml(ing)}</span>
+                        <span class="check-list__text">${renderMentionText(ing)}</span>
                       </li>`;
                   })
                   .join("")}
@@ -1905,10 +1930,10 @@
                     return `
                       <li class="step-item ${checked ? "is-checked" : ""}" data-check-key="${key}" role="checkbox" aria-checked="${checked}" tabindex="0">
                         <div>
-                          <span>${escapeHtml(text)}</span>
+                          <span>${renderMentionText(text)}</span>
                           ${
                             substeps.length
-                              ? `<ul class="substep-list">${substeps.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>`
+                              ? `<ul class="substep-list">${substeps.map((s) => `<li>${renderMentionText(s)}</li>`).join("")}</ul>`
                               : ""
                           }
                         </div>
@@ -1923,7 +1948,7 @@
           ${
             notesText
               ? `<aside class="callout-note">
-                   <strong>Notes:</strong> ${escapeHtml(notesText).replace(/\n/g, "<br />")}
+                   <strong>Notes:</strong> ${renderMentionText(notesText, { preserveNewlines: true })}
                  </aside>`
               : ""
           }
@@ -1949,8 +1974,12 @@
     };
 
     stage.querySelectorAll("[data-check-key]").forEach((el) => {
-      el.addEventListener("click", () => toggle(el));
+      el.addEventListener("click", (e) => {
+        if (e.target.closest("a.recipe-mention-link")) return;
+        toggle(el);
+      });
       el.addEventListener("keydown", (e) => {
+        if (e.target.closest("a.recipe-mention-link")) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           toggle(el);
@@ -2004,6 +2033,12 @@
 
     /* --- Cook Log Add / Edit / Delete --- */
     const recipe = state.recipes.find((r) => r.id === state.recipeId);
+    if (canEdit() && window.MoserMentions) {
+      activeDetailMentions = window.MoserMentions.attachMentionPicker(stage, {
+        getRecipes: () => state.recipes,
+        excludeRecipeId: recipe?.id || null,
+      });
+    }
     const logDetails = stage.querySelector("#cook-log-details");
     const logForm = stage.querySelector("#cook-log-form");
     const logAddBtn = stage.querySelector("#cook-log-add-btn");

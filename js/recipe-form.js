@@ -346,7 +346,7 @@
             <h2 class="recipe-section-title" style="margin:0; border:0; padding:0;">Instructions</h2>
             <button type="button" class="btn btn--ghost btn--sm" id="rf-add-inst-group">+ Add Instruction Section</button>
           </div>
-          <p class="field-hint">One step per line. Start a line with <code>- </code> or two spaces to nest it as a sub-step under the previous step.</p>
+          <p class="field-hint">One step per line. Start a line with <code>- </code> or two spaces to nest it as a sub-step. Type <code>@</code> to link another recipe.</p>
           <div id="rf-inst-groups" class="group-stack">
             ${instGroups.map((g, idx) => renderInstructionGroupEditor(g, idx, instGroups.length > 1)).join("")}
           </div>
@@ -355,8 +355,8 @@
         <!-- Notes -->
         <div class="form-section" id="rf-notes-section" ${r.menuOnly ? "hidden" : ""}>
           <label class="field-label">
-            <span>Notes &amp; Tips <span class="field-opt">(optional)</span></span>
-            <textarea id="rf-notes" class="field-textarea" rows="4" placeholder="Variations, storage tips, or notes for next time…">${escapeHtml(r.notes)}</textarea>
+            <span>Notes &amp; Tips <span class="field-opt">(optional · type <code>@</code> to link another recipe)</span></span>
+            <textarea id="rf-notes" class="field-textarea" rows="4" data-mention-enabled placeholder="Variations, storage tips, or notes for next time…">${escapeHtml(r.notes)}</textarea>
           </label>
         </div>
 
@@ -429,7 +429,8 @@
           class="field-textarea"
           rows="6"
           data-group-items
-          placeholder="One ingredient per line&#10;e.g. 2 cups (285g) all-purpose flour"
+          data-mention-enabled
+          placeholder="One ingredient per line (type @ to link another recipe)&#10;e.g. 2 cups (285g) all-purpose flour"
         >${escapeHtml(itemsText)}</textarea>
       </div>
     `;
@@ -453,7 +454,8 @@
           class="field-textarea"
           rows="7"
           data-group-steps
-          placeholder="One step per line&#10;1. Mix dry ingredients&#10;2. At the same time:&#10;  - Boil pasta&#10;  - Brown beef"
+          data-mention-enabled
+          placeholder="One step per line (type @ to link another recipe)&#10;1. Mix dry ingredients&#10;2. At the same time:&#10;  - Boil pasta&#10;  - Brown beef"
         >${escapeHtml(stepsText)}</textarea>
       </div>
     `;
@@ -463,11 +465,18 @@
     const form = stage.querySelector("#recipe-editor-form");
     if (!form) return { isDirty: () => false, markClean: () => {}, cleanup: () => {} };
 
-    /* --- Unsaved Changes Guard --- */
+    /* --- Unsaved Changes Guard & @Recipe Mention Picker --- */
     let dirty = false;
     const markDirty = () => {
       dirty = true;
     };
+    const mentionPicker = window.MoserMentions
+      ? window.MoserMentions.attachMentionPicker(stage, {
+          getRecipes: () => existingRecipes || [],
+          excludeRecipeId: recipe?.id || null,
+          onInserted: markDirty,
+        })
+      : { close: () => {}, cleanup: () => {} };
     const onBeforeUnload = (e) => {
       if (!dirty) return;
       e.preventDefault();
@@ -884,6 +893,7 @@
       try {
         const saved = await window.MoserDB.saveRecipe(payload);
         dirty = false;
+        mentionPicker.cleanup();
         window.removeEventListener("beforeunload", onBeforeUnload);
         onSaved(saved);
       } catch (err) {
@@ -902,6 +912,7 @@
       try {
         await window.MoserDB.deleteRecipe(recipe.id);
         dirty = false;
+        mentionPicker.cleanup();
         window.removeEventListener("beforeunload", onBeforeUnload);
         onDeleted(recipe.id);
       } catch (err) {
@@ -916,6 +927,7 @@
       },
       cleanup: () => {
         dirty = false;
+        mentionPicker.cleanup();
         window.removeEventListener("beforeunload", onBeforeUnload);
       },
     };

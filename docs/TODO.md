@@ -116,5 +116,5 @@
 - [x] **Cook Log on every recipe (`cookLog[]`)** — dated kitchen journal at the bottom of every recipe page (auto-expanded when entries exist; Date + Notes with add, inline edit, and delete synced to Firestore via `saveRecipeCookLog`, preserved across Recipe Editor edits)
 - [x] **Log This Batch from Sourdough Calculator** — 1-tap `Log This Batch` in the Linked Recipe bar pre-fills a readable flour/hydration/starter/inclusions summary + date and saves straight into the linked recipe's Cook Log
 
-## Feature 20:
-- [ ] **Tag another recipe in the database** - When entering in a recipe, allow a symbol like @... to tag and pull up a menu to choose recipes from the database
+## Feature 20: @Recipe Tagging & Cross-Linking
+- [x] **Tag another recipe in the database (`@recipe`)** — typing `@` in Recipe Editor (Ingredients, Instructions, Notes) or Cook Log opens a live autocomplete picker inserting `@[Title](recipe-id)`; renders as clickable Kindle links (`↗`) on Recipe Detail, Cook Log, and Weekly Shopping List (stripping cleanly to plain text for Pantry cross-checks and Copy List)

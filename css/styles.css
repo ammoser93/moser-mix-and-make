@@ -3179,6 +3179,93 @@ button {
   color: var(--ink-muted);
 }
 
+/* --------------------------------------------------------------------------
+   Feature 20: @Recipe Mentions & Inline Picker
+   -------------------------------------------------------------------------- */
+
+.recipe-mention-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2em;
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--accent-soft);
+  text-underline-offset: 2px;
+  border-radius: 3px;
+  padding: 0 0.12em;
+  transition: background-color 0.12s ease, text-decoration-color 0.12s ease;
+}
+
+.recipe-mention-link::after {
+  content: "↗";
+  font-family: var(--font-sans);
+  font-size: 0.72em;
+  opacity: 0.72;
+}
+
+.recipe-mention-link:hover {
+  background-color: var(--accent-soft);
+  text-decoration-color: var(--accent);
+}
+
+.mention-menu {
+  position: fixed;
+  z-index: 60;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 0.3rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover);
+  font-family: var(--font-sans);
+}
+
+.mention-menu__head {
+  padding: 0.35rem 0.6rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 0.2rem;
+}
+
+.mention-menu__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.5rem 0.65rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 0.86rem;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.mention-menu__item:hover,
+.mention-menu__item.is-highlighted {
+  background-color: var(--bg-subtle);
+}
+
+.mention-menu__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mention-menu__empty {
+  padding: 0.65rem 0.75rem;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .menu-card.just-picked,
   .menu-card.is-picked .menu-card__stamp,

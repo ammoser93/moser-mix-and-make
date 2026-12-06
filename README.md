@@ -69,6 +69,7 @@ Your full searchable household recipe book and distraction-free cooking view:
   - **Duplicate Detection:** Live warnings as you type if an exact or very similar recipe title already exists, plus overwrite protection (auto-generating `-2`, `-3` slugs when needed).
   - **`Show on Weekly Menu` & `Menu Only`:** Checking **`Show on Weekly Menu`** reveals a compact **`Menu Only`** option for quick staples, collapsing the form down to Title, Tags, Photo, and Ingredients.
   - **Tag-Chip Autocomplete:** Pick from master tags (`settings/tags`) or type a new tag on the fly.
+  - **`@Recipe` Linking:** Type `@` inside **Ingredients**, **Instructions**, **Notes**, or **Cook Log** entries to open an inline autocomplete menu and link another recipe from your database (`@[Title](recipe-id)`). Linked recipes render as clickable `↗` links on recipe pages and the Weekly Shopping List (and automatically match Pantry items and copy cleanly as plain text).
   - **Unified Photo / Artwork Preview:** Shows the active dish picture whether it comes from a custom uploaded/URL `imageUrl` or built-in storybook art (`Built-in Artwork` badge from `MENU_IMAGES`). Uploaded photos are automatically compressed in-browser with a 700 KB image / 950 KB Firestore document size guard.
   - **Unsaved-Changes Protection:** Prompts before accidentally navigating away or closing the tab with unsaved edits, and pauses background Firestore re-renders while you are typing.
 
@@ -318,6 +319,7 @@ By default, the script keeps the latest **4 weekly backups** (~1 month) and move
 - `js/app.js` — Hash router, Home, Weekly Menu & Shopping List, Recipes list & detail views, Wake Lock, scroll memory
 - `js/db.js` & `js/firebase-config.js` — Firestore subscriptions, writes, favorites, admin management, backup/restore
 - `js/dish-icons.js` — `MENU_IMAGES` illustration registry (`assets/menu/`) + clean plate fallback SVG
+- `js/recipe-mentions.js` — `@recipe` autocomplete picker and clickable inline cross-recipe link renderer
 - `js/recipe-form.js` — Add/Edit Recipe editor, `Menu Only` mode, tag-chip picker, duplicate & size guards
 - `js/pantry.js` — Pantry & Freezer inventory view, steppers, flags, inline editor, JSON import
 - `js/frameworks.js` — Sourdough Baker's Calculator & Chili Batch Scaler

@@ -187,7 +187,7 @@
     });
   }
 
-  function renderRecipeForm({ recipe, isEdit, canEdit }) {
+  function renderRecipeForm({ recipe, isEdit, canEdit, existingRecipes }) {
     if (!canEdit) {
       return `
         <a class="back-link" href="#recipes">← Back to Recipes</a>
@@ -217,6 +217,13 @@
     const hasMeta = Boolean(meta.prepTime || meta.cookTime || meta.yield || meta.sourceName || meta.sourceUrl);
     const ingGroups = r.ingredientGroups?.length ? r.ingredientGroups : [{ label: "", items: [] }];
     const instGroups = r.instructionGroups?.length ? r.instructionGroups : [{ label: "", steps: [] }];
+    const knownSources = [
+      ...new Set(
+        (existingRecipes || [])
+          .map((item) => String(item?.meta?.sourceName || "").trim())
+          .filter(Boolean)
+      ),
+    ].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
 
     return `
       <div class="editor-sticky-bar">
@@ -248,7 +255,7 @@
           <div class="toggle-group">
             <label class="toggle-row">
               <input type="checkbox" id="rf-show-menu" ${r.showOnMenu !== false ? "checked" : ""} />
-              <strong>Show on Weekly Menu</strong>
+              <strong>Show on Menu</strong>
             </label>
 
             <label class="toggle-row toggle-row--nested" id="rf-menu-only-wrap" ${r.showOnMenu !== false ? "" : "hidden"}>
@@ -288,7 +295,7 @@
             const activePreview = r.imageUrl || builtInArt;
             const showingBuiltIn = !r.imageUrl && Boolean(builtInArt);
             return `
-              <span class="field-label"><span>Dish Photo <span class="field-opt">(shown on the Recipe page &amp; Weekly Menu)</span></span></span>
+              <span class="field-label"><span>Dish Photo <span class="field-opt">(shown on the Recipe page &amp; Menu)</span></span></span>
               <div class="photo-picker">
                 <div class="photo-picker__preview" id="rf-photo-preview" ${activePreview ? "" : "hidden"}>
                   <img id="rf-photo-img" src="${escapeHtml(activePreview)}" alt="Recipe preview" />
@@ -333,7 +340,7 @@
               }
             </div>
           </div>
-          <p class="field-hint" id="rf-menu-only-ing-hint" ${r.menuOnly ? "" : "hidden"}>List the key staples (e.g. Bread, Peanut butter, Jelly) so they land on your Weekly Ingredient List and cross-check against your Pantry.</p>
+          <p class="field-hint" id="rf-menu-only-ing-hint" ${r.menuOnly ? "" : "hidden"}>List the key staples (e.g. Bread, Peanut butter, Jelly) so they land on your Menu Ingredient List and cross-check against your Pantry.</p>
           <div id="rf-ing-groups" class="group-stack ${isSourdoughLocked ? "is-locked" : ""}">
             ${ingGroups.map((g, idx) => renderIngredientGroupEditor(g, idx, ingGroups.length > 1)).join("")}
           </div>
@@ -380,7 +387,10 @@
           <div class="form-grid-3" style="margin-top:0.75rem;">
             <label class="field-label">
               <span>Source Name</span>
-              <input type="text" id="rf-source-name" class="field-input" value="${escapeHtml(meta.sourceName)}" placeholder="e.g. Grandma Moser / Blog" />
+              <input type="text" id="rf-source-name" class="field-input" list="rf-source-list" value="${escapeHtml(meta.sourceName)}" placeholder="Pick an existing source or type a new one…" />
+              <datalist id="rf-source-list">
+                ${knownSources.map((src) => `<option value="${escapeHtml(src)}"></option>`).join("")}
+              </datalist>
             </label>
             <label class="field-label">
               <span>Source URL</span>

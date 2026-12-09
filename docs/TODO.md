@@ -91,9 +91,9 @@
 - [ ] **Fresh-Milled Grain / Flour Converter** — convert volume cup recipes to gram weights + hydration adjustment for fresh-milled wheat berries
 
 ## Feature 15: Additional Filtering
-- [ ] **Filter by favorites** - need to be able to filter out favorites for a quick view of our favorite recipes.
-- [ ] **Filter by Source** - need to be able to filter by source. This may also require a separate clean up step to consolidate the sources
-- [ ] **Filter by weekly Menu** - weekly menu and filter by basic recipe
+- [x] **Filter by favorites** — 1-tap `♥ Favorites` toggle pill on both `#recipes` (combinable with scope, source, tag & search) and `#menu` (Menu)
+- [x] **Filter by Source** — native Source dropdown with counts on `#recipes`, search-by-source support, subtle source attribution on recipe rows, Recipe Editor source autocomplete (`<datalist>` allowing existing or new sources), and Admin **Source Manager** (Rename/Merge & Clear in atomic batches) for manual source consolidation
+- [x] **Filter by Menu & Basics + Pill Order & Kid-Friendly Menu Bar** — 3-way collection switcher on `#recipes` (`Recipes` · `Menu` · `Basics`), renamed `Weekly Menu` → `Menu` across the UI, Admin **Master Tag Manager** drag-and-drop / `↑↓` tag pill ordering synced to `#recipes` and `#menu`, slim kid-friendly `#menu` sticky count bar (`N meals picked` + `View Picks & List ↓`) with full picks & ingredient list at the bottom, mobile-first horizontal-scroll tag bars, and active filter summary bar with 1-tap `Clear all`
 
 ## Feature 16: Build the Weekly Menu (Data)
 - [x] **Go through the list of recipes and start adding ones we want to the weekly menu** - manual *(71 meals on Weekly Menu: 40 full recipes + 31 Basics)*

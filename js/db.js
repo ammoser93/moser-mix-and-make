@@ -421,6 +421,35 @@
     return count;
   }
 
+  async function renameRecipeSource(oldSource, newSource) {
+    if (!init()) throw new Error("Firebase not initialized.");
+    const from = String(oldSource || "").trim();
+    const to = String(newSource || "").trim();
+    if (!from || from === to) return 0;
+
+    const now = nowIso();
+    const snap = await db.collection("recipes").get();
+    const matching = snap.docs.filter((doc) => {
+      const src = String(doc.data()?.meta?.sourceName || "").trim();
+      return src === from;
+    });
+
+    const CHUNK = 400;
+    for (let i = 0; i < matching.length; i += CHUNK) {
+      const batch = db.batch();
+      matching.slice(i, i + CHUNK).forEach((doc) => {
+        batch.update(doc.ref, { "meta.sourceName": to, updatedAt: now });
+      });
+      await batch.commit();
+    }
+
+    return matching.length;
+  }
+
+  async function clearRecipeSource(sourceName) {
+    return renameRecipeSource(sourceName, "");
+  }
+
   /* ------------------------------------------------------------------------
      Weekly Menu (weeklyMenu/current)
      ------------------------------------------------------------------------ */
@@ -652,6 +681,8 @@
     setFrameworkDefault,
     renameTag,
     deleteTag,
+    renameRecipeSource,
+    clearRecipeSource,
     subscribeWeeklyMenu,
     saveWeeklyMenu,
     subscribePantry,

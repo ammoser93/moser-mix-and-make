@@ -24,7 +24,7 @@ Built as a fast, zero-build **HTML / CSS / JavaScript** Progressive Web App (PWA
 - **Kindle E-Reader Theme:** Warm Paper (`#F6F2E9`), Sepia, and Night themes with `Literata` reading serif and `Inter` UI chrome. Tap **`Aa`** in the top-right toolbar at any time to adjust **Page Theme**, **Text Size** (`A−` / `Standard` / `A+`), and **Line Spacing** (`Compact` / `Standard` / `Relaxed`). Settings save locally per device.
 - **Public Read-Only, Verified Admin Writes:** Anyone with the link (family, guests, tablets) can browse recipes, check off ingredients while cooking, and view the pantry without signing in. Signing in with an authorized Google account (`Sign in` in the top toolbar) unlocks full live-synced editing across every device.
 - **Installable PWA:** Installable on phones and tablets via browser **Add to Home Screen** (or **Install App** inside the `Aa` popover). Uses a network-first Service Worker (`sw.js`) so updates appear automatically while keeping the app shell available offline.
-- **Scroll Position Memory:** Leaving the **Recipes** or **Weekly Menu** list to view a recipe and returning via **Back** (or mobile swipe-back) restores your exact scroll position.
+- **Scroll Position Memory:** Leaving the **Recipes** or **Menu** list to view a recipe and returning via **Back** (or mobile swipe-back) restores your exact scroll position.
 
 ---
 
@@ -34,30 +34,29 @@ Built as a fast, zero-build **HTML / CSS / JavaScript** Progressive Web App (PWA
 
 Your quiet e-reader table of contents and household snapshot:
 
-- **Library List:** One-tap links to **Weekly Menu** (with live pick count), **Recipes** (live full-recipe count), **Pantry & Freezer** (item count), **Frameworks**, **Recipe Importer**, **App Guide & README** (`#guide`), and **Admin** (shown when signed in as an Editor).
+- **Library List:** One-tap links to **Menu** (with live pick count), **Recipes** (live full-recipe count), **Pantry & Freezer** (item count), **Frameworks**, **Recipe Importer**, **App Guide & README** (`#guide`), and **Admin** (shown when signed in as an Editor).
 - **Quick Access Cards:** Highlights this week's picked meals, a quick recipe jump-in, and a live count of pantry items currently running **Low** or **Out**.
 
-### 2. Weekly Menu & Shopping List (`#menu`)
+### 2. Menu & Ingredient List (`#menu`)
 
-Designed for young kids (including non-readers) to help pick the family's meals for the week, paired with an automatic shopping list:
+Designed for young kids (including non-readers) to help pick the family's meals for the week, paired with an automatic ingredient list:
 
-- **Visual Meal Picker:** Displays every recipe or basic staple marked **`Show on Weekly Menu`** with its storybook watercolor illustration (`assets/menu/`) and compact title. Tap any card to pick or unpick it — picked meals play a celebratory burst animation and stamp a checkmark.
-- **Filter Pills:** Narrow choices by **`All`**, **`Quick & Basics`** (simple everyday meals marked `Menu Only`), or any recipe tag (`Breakfast`, `Entrees`, `Sides`, `Freezer-Friendly`, etc.).
+- **Visual Meal Picker:** Displays every recipe or basic staple marked **`Show on Menu`** with its storybook watercolor illustration (`assets/menu/`) and compact title. Tap any card to pick or unpick it — picked meals play a celebratory burst animation and stamp a checkmark.
+- **Filter Pills:** Narrow choices by **`All`**, **`Picked (N)`**, **`♥ Favorites (N)`**, **`Quick & Basics`** (simple everyday meals marked `Menu Only`), or any recipe tag (ordered by your **Admin → Master Tag Manager** order) — horizontally swipeable on mobile.
 - **`+ Add Basic` Shortcut (Editors):** Quickly adds a simple household staple (e.g., *Grilled Cheese*, *Hot Dogs*, *Fish Sticks*) using the simplified `Menu Only` editor — no full step-by-step instructions required.
-- **Combined Weekly Shopping List:** Tap **`Shopping List`** in the sticky bottom tray to merge ingredients from all picked meals into one checkable list.
+- **Slim Kid-Friendly Bar + Bottom Picks & Ingredient List:** While browsing, a compact single-line floating bar shows just the picked count and a **`View Picks & List ↓`** button so cards stay front and center for kids. Tapping it jumps smoothly to the bottom **This Week's Picks** panel (with removable chips, **Clear**, and the combined checkable **Ingredient List**).
   - **Smart Pantry Cross-Check:** Automatically matches recipe ingredients (whole-word matching) against your **Pantry & Freezer** list and displays **`In Pantry`**, **`Use Soon`**, or **`Out`** badges so you don't re-buy what you already have.
-  - **Synced Check-Offs, Copy & Reset:** Checked grocery items sync to Firebase (`weeklyMenu/current`). Use **Copy List** to paste into a notes/grocery app, or **Clear / Reset Week** when starting a fresh week.
+  - **Synced Check-Offs, Copy & Reset:** Checked grocery items sync to Firebase (`weeklyMenu/current`). Use **Copy List** to paste into a notes/grocery app, or **Clear** when starting a fresh week.
 
 ### 3. Recipes (`#recipes`, `#recipe/<id>`, `#recipe-new`, `#recipe-edit`)
 
 Your full searchable household recipe book and distraction-free cooking view:
 
 - **Browsing & Filtering (`#recipes`):**
-  - Search live by title, ingredient, or notes.
-  - Filter by tag pills (`All`, `Entrees`, `Breakfast`, `Sourdough`, `Validate`, etc.).
-  - Sort by **Name (A–Z / Z–A)**, **Newest**, or **Recently Updated**.
-  - Toggle **`Show Menu Only (N)`** to exclusively view and maintain your simplified `Menu Only` Weekly Menu basics without cluttering your full recipes list.
-  - **Favorites (`♥`):** Authorized editors can 1-tap the heart icon on any recipe row or recipe detail header to mark/unmark favorites (read-only viewers see a filled heart indicator).
+  - Search live by title, subtitle, tag, or source.
+  - **Collection Switcher:** Switch cleanly between **`Recipes`** (full recipes), **`Menu`** (all meals enabled on the Menu), and **`Basics`** (simplified `Menu Only` staples).
+  - **Composable Filters:** Combine **`♥ Favorites`**, the **`Source`** dropdown (with live counts + `No Source`), tag pills (following **Master Tag Manager** order; single-row horizontal swipe on mobile), and **Sort** (**Name A–Z / Z–A**, **Newest**, **Oldest**, or **Recently Updated**). An active filter summary bar shows match counts with 1-tap chip removal and **`Clear all`**.
+  - **Favorites (`♥`):** Authorized editors can 1-tap the heart icon on any recipe row or recipe detail header to mark/unmark favorites (read-only viewers see a filled heart indicator). Each recipe row also shows subtle italic source attribution alongside tags and time.
 - **Distraction-Free Cooking View (`#recipe/<id>`):**
   - Shows the dish illustration or custom photo, prep/cook/yield metadata, tags, source attribution, and notes.
   - Tap any ingredient or step to check it off locally while cooking.
@@ -67,8 +66,8 @@ Your full searchable household recipe book and distraction-free cooking view:
   - **Open in Calculator →:** Appears automatically on recipes linked to the Sourdough Baker's Calculator.
 - **Recipe Editor (`#recipe-new`, `#recipe-edit`):**
   - **Duplicate Detection:** Live warnings as you type if an exact or very similar recipe title already exists, plus overwrite protection (auto-generating `-2`, `-3` slugs when needed).
-  - **`Show on Weekly Menu` & `Menu Only`:** Checking **`Show on Weekly Menu`** reveals a compact **`Menu Only`** option for quick staples, collapsing the form down to Title, Tags, Photo, and Ingredients.
-  - **Tag-Chip Autocomplete:** Pick from master tags (`settings/tags`) or type a new tag on the fly.
+  - **`Show on Menu` & `Menu Only`:** Checking **`Show on Menu`** reveals a compact **`Menu Only`** option for quick staples, collapsing the form down to Title, Tags, Photo, and Ingredients.
+  - **Tag-Chip & Source Autocomplete:** Pick from master tags (`settings/tags`) or type a new tag on the fly, and pick from existing recipe sources (or type a brand-new source) in the **Source Name** field.
   - **`@Recipe` Linking:** Type `@` inside **Ingredients**, **Instructions**, **Notes**, or **Cook Log** entries to open an inline autocomplete menu and link another recipe from your database (`@[Title](recipe-id)`). Linked recipes render as clickable `↗` links on recipe pages and the Weekly Shopping List (and automatically match Pantry items and copy cleanly as plain text).
   - **Unified Photo / Artwork Preview:** Shows the active dish picture whether it comes from a custom uploaded/URL `imageUrl` or built-in storybook art (`Built-in Artwork` badge from `MENU_IMAGES`). Uploaded photos are automatically compressed in-browser with a 700 KB image / 950 KB Firestore document size guard.
   - **Unsaved-Changes Protection:** Prompts before accidentally navigating away or closing the tab with unsaved edits, and pauses background Firestore re-renders while you are typing.
@@ -113,9 +112,10 @@ Zero-AI, browser-only recipe importing in three modes:
 
 Visible only when signed in with an email listed in Firestore's private `admins/{email}` collection:
 
-- **Master Tag Manager:** Add new master tags, rename or merge a tag across every recipe in one atomic batch, or delete unused tags from `settings/tags`.
+- **Master Tag Manager:** Add new master tags, drag-and-drop (or tap `↑` / `↓` on mobile) to control the exact filter pill order on **Recipes** and **Menu**, rename or merge a tag across every recipe in one atomic batch, or delete unused tags from `settings/tags`.
+- **Source Manager:** Lists every recipe `meta.sourceName` with its count, with **Rename / Merge** (updates all matching recipes in an atomic batch) and **Clear** actions for easy source consolidation.
 - **Authorized Editors:** Add or remove Google email addresses allowed to edit the household database (with a self-lockout safeguard so you can't accidentally remove yourself).
-- **Weekly Menu Reset:** One-click reset of all picked meals and checked grocery items.
+- **Menu Reset:** One-click reset of all picked meals and checked grocery items.
 - **Manual Backups & Restore:**
   - **Back Up Now:** Downloads a complete timestamped JSON snapshot (`recipes`, `pantry`, `settings`, `weeklyMenu`).
   - **Restore from Backup JSON:** Upload any manual or Google Drive backup JSON to merge-restore cleanly via atomic Firestore batches.

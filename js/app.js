@@ -14,7 +14,9 @@
     recipeSearch: "",
     recipeCategory: "All",
     recipeSort: "name-asc",
-    showMenuOnlyInRecipes: false,
+    recipeScope: "recipes", // "recipes" | "menu" | "basics"
+    recipeFavoritesOnly: false,
+    recipeSource: "All",
     newRecipeMenuOnly: false,
     menuCategory: "All",
     showGroceryList: false,
@@ -199,7 +201,7 @@
 
   const SECTION_LABELS = {
     home: "Home",
-    menu: "Weekly Menu",
+    menu: "Menu",
     recipes: "Recipes",
     recipe: "Recipes",
     "recipe-new": "New Recipe",
@@ -800,6 +802,7 @@
             recipe: prefill,
             isEdit: false,
             canEdit: canEdit(),
+            existingRecipes: state.recipes,
           });
         activeEditorGuard = window.MoserRecipeForm.bindRecipeForm(stage, {
           recipe: prefill,
@@ -830,6 +833,7 @@
             recipe: existing,
             isEdit: Boolean(existing),
             canEdit: canEdit(),
+            existingRecipes: state.recipes,
           });
         activeEditorGuard = window.MoserRecipeForm.bindRecipeForm(stage, {
           recipe: existing,
@@ -1050,7 +1054,7 @@
         </svg>
         <div>
           <h1 class="home-hero__title">Moser Mix <span class="home-hero__amp">&amp;</span> Make</h1>
-          <p class="home-hero__sub">Household recipes, weekly family menu, pantry list, and cooking frameworks.</p>
+          <p class="home-hero__sub">Household recipes, family menu, pantry list, and cooking frameworks.</p>
         </div>
       </header>
 
@@ -1060,8 +1064,8 @@
           <li class="home-nav-item">
             <a class="home-nav-link" href="#menu">
               <div>
-                <span class="home-nav-link__title">Weekly Menu</span>
-                <span class="home-nav-link__desc">Visual meal picker for the kids + combined grocery list</span>
+                <span class="home-nav-link__title">Menu</span>
+                <span class="home-nav-link__desc">Visual meal picker for the kids + combined ingredient list</span>
               </div>
               <span class="home-nav-link__right">${picksCount ? `${picksCount} picked` : "Pick meals"} →</span>
             </a>
@@ -1160,6 +1164,20 @@
     return Array.isArray(recipe.tags) ? recipe.tags : [];
   }
 
+  function sortTagsByMasterOrder(tags) {
+    const unique = [...new Set((tags || []).filter(Boolean))];
+    const order = new Map();
+    (state.masterTags || []).forEach((t, idx) => {
+      if (!order.has(t)) order.set(t, idx);
+    });
+    return unique.sort((a, b) => {
+      const ia = order.has(a) ? order.get(a) : Number.POSITIVE_INFINITY;
+      const ib = order.has(b) ? order.get(b) : Number.POSITIVE_INFINITY;
+      if (ia !== ib) return ia - ib;
+      return String(a).localeCompare(String(b), undefined, { sensitivity: "base" });
+    });
+  }
+
   function getRecipeAllIngredients(recipe) {
     if (Array.isArray(recipe.ingredientGroups)) {
       return recipe.ingredientGroups.flatMap((g) => g.items || []);
@@ -1177,30 +1195,32 @@
     const allRecipes = state.recipes;
     const menuRecipes = allRecipes.filter((r) => r.showOnMenu !== false);
     const pickedRecipes = menuRecipes.filter((r) => state.weeklyPicks.has(r.id));
+    const favMenuCount = menuRecipes.filter((r) => r.favorite).length;
     const hasBasics = menuRecipes.some((r) => r.menuOnly);
     const PICKED_CAT = "__picked__";
+    const FAVORITES_CAT = "__favorites__";
     const availableTags = [
       "All",
       PICKED_CAT,
+      FAVORITES_CAT,
       ...(hasBasics ? ["Quick & Basics"] : []),
-      ...new Set(menuRecipes.flatMap((r) => getRecipeTags(r))),
+      ...sortTagsByMasterOrder(menuRecipes.flatMap((r) => getRecipeTags(r))),
     ];
     if (!availableTags.includes(state.menuCategory)) state.menuCategory = "All";
 
     const filtered = menuRecipes.filter((r) => {
       if (state.menuCategory === "All") return true;
       if (state.menuCategory === PICKED_CAT) return state.weeklyPicks.has(r.id);
+      if (state.menuCategory === FAVORITES_CAT) return Boolean(r.favorite);
       if (state.menuCategory === "Quick & Basics") return Boolean(r.menuOnly);
       return getRecipeTags(r).includes(state.menuCategory);
     });
 
-    const pickedNames = pickedRecipes.map((r) => r.title).join(" · ");
-
     return `
       <header class="page-head page-head--row">
         <div>
-          <h1 class="page-title">Weekly Menu</h1>
-          <p class="page-subtitle">Tap any meal to add it to this week's menu and build an ingredient list. Only recipes with <em>Show on Menu</em> enabled appear here.</p>
+          <h1 class="page-title">Menu</h1>
+          <p class="page-subtitle">Tap any meal to pick it for this week and build an ingredient list. Only recipes with <em>Show on Menu</em> enabled appear here.</p>
         </div>
         <div class="header-btn-group">
           ${
@@ -1210,8 +1230,8 @@
           }
           ${
             pickedRecipes.length
-              ? `<button type="button" class="btn btn--primary" id="toggle-grocery-top">
-                   ${state.showGroceryList ? "Hide Ingredient List" : `Ingredient List (${pickedRecipes.length})`}
+              ? `<button type="button" class="btn btn--primary" id="jump-to-picks-top">
+                   Picks &amp; List (${pickedRecipes.length}) ↓
                  </button>`
               : ""
           }
@@ -1219,7 +1239,7 @@
       </header>
 
       <div class="toolbar">
-        <div class="pill-bar" role="group" aria-label="Filter menu by tag">
+        <div class="pill-bar pill-bar--scroll" role="group" aria-label="Filter menu by tag">
           ${availableTags
             .map((tag) => {
               const label =
@@ -1227,9 +1247,14 @@
                   ? pickedRecipes.length
                     ? `Picked (${pickedRecipes.length})`
                     : "Picked"
+                  : tag === FAVORITES_CAT
+                  ? favMenuCount
+                    ? `♥ Favorites (${favMenuCount})`
+                    : "♥ Favorites"
                   : tag;
+              const extraClass = tag === FAVORITES_CAT ? " pill--fav" : "";
               return `
-            <button type="button" class="pill ${state.menuCategory === tag ? "is-active" : ""}" data-menu-cat="${escapeHtml(tag)}">
+            <button type="button" class="pill${extraClass} ${state.menuCategory === tag ? "is-active" : ""}" data-menu-cat="${escapeHtml(tag)}">
               ${escapeHtml(label)}
             </button>`;
             })
@@ -1294,18 +1319,43 @@
       ${
         pickedRecipes.length
           ? `
-        <div class="menu-tray" id="menu-tray">
-          <div class="menu-tray__summary">
-            <span class="menu-tray__title">This Week's Picks (${pickedRecipes.length})</span>
-            <span class="menu-tray__meals">${escapeHtml(pickedNames)}</span>
+        <div class="menu-tray menu-tray--slim" id="menu-tray">
+          <span class="menu-tray__count">
+            <span class="menu-tray__dot" aria-hidden="true">✓</span>
+            <strong>${pickedRecipes.length}</strong> ${pickedRecipes.length === 1 ? "meal" : "meals"} picked
+          </span>
+          <button type="button" class="btn btn--primary btn--sm" id="jump-to-picks">
+            View Picks &amp; List ↓
+          </button>
+        </div>
+
+        <section class="menu-picks-panel" id="menu-picks-panel" aria-labelledby="menu-picks-heading">
+          <div class="menu-picks-panel__head">
+            <h2 id="menu-picks-heading" class="eink-card__title" style="margin:0;">
+              This Week's Picks (${pickedRecipes.length})
+            </h2>
+            <div class="header-btn-group">
+              <button type="button" class="btn btn--ghost btn--sm" id="clear-picks">Clear</button>
+              <button type="button" class="btn btn--primary btn--sm" id="toggle-grocery-tray">
+                ${state.showGroceryList ? "Hide Ingredients" : "Ingredient List"}
+              </button>
+            </div>
           </div>
-          <div class="menu-tray__actions">
-            <button type="button" class="btn btn--ghost" id="clear-picks">Clear</button>
-            <button type="button" class="btn btn--primary" id="toggle-grocery-tray">
-              ${state.showGroceryList ? "Hide Ingredients" : "View Ingredient List"}
-            </button>
+          <div class="menu-picks-chips">
+            ${pickedRecipes
+              .map((r) => {
+                const label = r.menuOnly
+                  ? `<span>${escapeHtml(r.title)}</span>`
+                  : `<a class="menu-pick-chip__link" href="#recipe/${encodeURIComponent(r.id)}">${escapeHtml(r.title)}</a>`;
+                return `
+                  <span class="menu-pick-chip">
+                    ${label}
+                    <button type="button" class="menu-pick-chip__remove" data-unpick-recipe="${escapeHtml(r.id)}" aria-label="Remove ${escapeHtml(r.title)}" title="Remove">×</button>
+                  </span>`;
+              })
+              .join("")}
           </div>
-        </div>`
+        </section>`
           : ""
       }
 
@@ -1377,7 +1427,7 @@
         <div class="grocery-panel__head">
           <div>
             <p class="section-label" style="margin-bottom: 0.25rem;">Generated From ${pickedRecipes.length} Picked Meal${pickedRecipes.length === 1 ? "" : "s"}${canEdit() ? " · Synced with Firebase" : ""}</p>
-            <h2 id="grocery-heading" class="eink-card__title" style="margin:0;">Weekly Ingredient List</h2>
+            <h2 id="grocery-heading" class="eink-card__title" style="margin:0;">Ingredient List</h2>
           </div>
           <div class="header-btn-group">
             <button type="button" class="btn btn--sm" id="copy-grocery">Copy List</button>
@@ -1412,7 +1462,19 @@
     `;
   }
 
+  function revealActiveScrollPill(stage) {
+    stage.querySelectorAll(".pill-bar--scroll").forEach((bar) => {
+      if (bar.scrollWidth <= bar.clientWidth + 2) return;
+      const active = bar.querySelector(".pill.is-active");
+      if (!active) return;
+      const targetLeft = active.offsetLeft - Math.max(0, (bar.clientWidth - active.offsetWidth) / 2);
+      bar.scrollLeft = Math.max(0, Math.min(targetLeft, bar.scrollWidth - bar.clientWidth));
+    });
+  }
+
   function bindMenuEvents(stage) {
+    revealActiveScrollPill(stage);
+
     stage.querySelectorAll("[data-menu-cat]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.menuCategory = btn.dataset.menuCat;
@@ -1451,6 +1513,13 @@
       });
     });
 
+    const jumpToPicks = () => {
+      state.showGroceryList = true;
+      render();
+      const target = document.getElementById("menu-picks-panel") || document.getElementById("grocery-panel");
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+
     const toggleGrocery = () => {
       state.showGroceryList = !state.showGroceryList;
       render();
@@ -1460,11 +1529,22 @@
       }
     };
 
-    stage.querySelector("#toggle-grocery-top")?.addEventListener("click", toggleGrocery);
+    stage.querySelector("#jump-to-picks")?.addEventListener("click", jumpToPicks);
+    stage.querySelector("#jump-to-picks-top")?.addEventListener("click", jumpToPicks);
     stage.querySelector("#toggle-grocery-tray")?.addEventListener("click", toggleGrocery);
     stage.querySelector("#close-grocery")?.addEventListener("click", () => {
       state.showGroceryList = false;
       render();
+    });
+
+    stage.querySelectorAll("[data-unpick-recipe]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.unpickRecipe;
+        state.weeklyPicks.delete(id);
+        if (state.weeklyPicks.size === 0) state.showGroceryList = false;
+        saveWeeklyPicks();
+        render();
+      });
     });
 
     stage.querySelector("#clear-picks")?.addEventListener("click", () => {
@@ -1536,26 +1616,63 @@
 
   function renderRecipesView() {
     const allRecipes = state.recipes;
-    const basicsCount = allRecipes.filter((r) => r.menuOnly).length;
-    if (basicsCount === 0 && state.showMenuOnlyInRecipes) state.showMenuOnlyInRecipes = false;
-    const recipes = state.showMenuOnlyInRecipes
-      ? allRecipes.filter((r) => r.menuOnly)
-      : allRecipes.filter((r) => !r.menuOnly);
-    const fullCount = allRecipes.length - basicsCount;
-    const allTags = ["All", ...new Set(recipes.flatMap((r) => getRecipeTags(r)))];
+    const fullRecipes = allRecipes.filter((r) => !r.menuOnly);
+    const menuRecipes = allRecipes.filter((r) => r.showOnMenu !== false);
+    const basicRecipes = allRecipes.filter((r) => r.menuOnly);
+
+    const fullCount = fullRecipes.length;
+    const menuCount = menuRecipes.length;
+    const basicsCount = basicRecipes.length;
+
+    if (basicsCount === 0 && state.recipeScope === "basics") state.recipeScope = "recipes";
+    const scope = state.recipeScope === "menu" || state.recipeScope === "basics" ? state.recipeScope : "recipes";
+    const scopeRecipes = scope === "menu" ? menuRecipes : scope === "basics" ? basicRecipes : fullRecipes;
+    const scopeLabel = scope === "menu" ? "Menu" : scope === "basics" ? "Basics" : "Recipes";
+
+    const favInScopeCount = scopeRecipes.filter((r) => r.favorite).length;
+
+    const sourceCounts = {};
+    let noSourceCount = 0;
+    scopeRecipes.forEach((r) => {
+      const src = String(r.meta?.sourceName || "").trim();
+      if (src) sourceCounts[src] = (sourceCounts[src] || 0) + 1;
+      else noSourceCount += 1;
+    });
+    const sortedSources = Object.keys(sourceCounts).sort((a, b) =>
+      a.localeCompare(b, undefined, { sensitivity: "base" })
+    );
+    const hasAnySources = sortedSources.length > 0;
+    if (
+      state.recipeSource !== "All" &&
+      state.recipeSource !== "__none__" &&
+      !sourceCounts[state.recipeSource]
+    ) {
+      state.recipeSource = "All";
+    }
+    if (state.recipeSource === "__none__" && (!hasAnySources || noSourceCount === 0)) {
+      state.recipeSource = "All";
+    }
+
+    const allTags = ["All", ...sortTagsByMasterOrder(scopeRecipes.flatMap((r) => getRecipeTags(r)))];
     if (!allTags.includes(state.recipeCategory)) state.recipeCategory = "All";
     const q = state.recipeSearch.trim().toLowerCase();
 
-    const filtered = recipes
+    const filtered = scopeRecipes
       .filter((r) => {
         const tags = getRecipeTags(r);
+        const src = String(r.meta?.sourceName || "").trim();
+        const favOk = !state.recipeFavoritesOnly || Boolean(r.favorite);
+        const sourceOk =
+          state.recipeSource === "All" ||
+          (state.recipeSource === "__none__" ? !src : src === state.recipeSource);
         const tagOk = state.recipeCategory === "All" || tags.includes(state.recipeCategory);
         const searchOk =
           !q ||
           r.title.toLowerCase().includes(q) ||
           (r.subtitle || "").toLowerCase().includes(q) ||
+          src.toLowerCase().includes(q) ||
           tags.some((t) => t.toLowerCase().includes(q));
-        return tagOk && searchOk;
+        return favOk && sourceOk && tagOk && searchOk;
       })
       .sort((a, b) => {
         const nameCmp = (a.title || "").localeCompare(b.title || "", undefined, { sensitivity: "base" });
@@ -1578,11 +1695,24 @@
         }
       });
 
+    const activeChips = [];
+    if (scope !== "recipes") activeChips.push({ key: "scope", label: scopeLabel });
+    if (state.recipeFavoritesOnly) activeChips.push({ key: "favorites", label: "♥ Favorites" });
+    if (state.recipeSource !== "All") {
+      activeChips.push({
+        key: "source",
+        label: state.recipeSource === "__none__" ? "Source: None" : `Source: ${state.recipeSource}`,
+      });
+    }
+    if (state.recipeCategory !== "All") activeChips.push({ key: "category", label: state.recipeCategory });
+    if (q) activeChips.push({ key: "search", label: `"${state.recipeSearch.trim()}"` });
+
     const rows = filtered.length
       ? filtered
           .map((r) => {
             const tags = getRecipeTags(r);
             const timeLabel = formatMetaTime(r.meta);
+            const sourceName = String(r.meta?.sourceName || "").trim();
             const isFav = Boolean(r.favorite);
             const isBasic = Boolean(r.menuOnly);
             const rowHref = isBasic && canEdit() ? `#recipe-edit/${encodeURIComponent(r.id)}` : `#recipe/${encodeURIComponent(r.id)}`;
@@ -1592,20 +1722,31 @@
               : isFav
               ? `<span class="fav-indicator" title="Favorite" aria-label="Favorite">${renderHeartSvg(true)}</span>`
               : "";
+            const bylineParts = [];
+            if (sourceName) bylineParts.push(`<span class="recipe-row__source">${escapeHtml(sourceName)}</span>`);
+            if (timeLabel) bylineParts.push(`<span class="recipe-row__time">${escapeHtml(timeLabel)}</span>`);
             return `
           <li class="recipe-row">
             <div class="recipe-row__inner">
               <a class="recipe-row__link" href="${rowHref}">
-                <div>
+                <div class="recipe-row__main">
                   <div class="recipe-row__title">${escapeHtml(r.title)}</div>
                   ${blurb ? `<p class="recipe-row__blurb">${escapeHtml(blurb)}</p>` : ""}
                 </div>
                 <div class="recipe-row__meta">
-                  <span class="tag-row">
-                    ${isBasic ? `<span class="tag">Menu Only</span>` : ""}
-                    ${tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}
-                  </span>
-                  ${timeLabel ? `<span>${escapeHtml(timeLabel)}</span>` : ""}
+                  ${
+                    isBasic || tags.length
+                      ? `<span class="tag-row">
+                           ${isBasic ? `<span class="tag">Menu Only</span>` : ""}
+                           ${tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}
+                         </span>`
+                      : ""
+                  }
+                  ${
+                    bylineParts.length
+                      ? `<span class="recipe-row__byline">${bylineParts.join(`<span class="recipe-row__sep" aria-hidden="true">·</span>`)}</span>`
+                      : ""
+                  }
                 </div>
               </a>
               ${favHtml}
@@ -1613,11 +1754,14 @@
           </li>`;
           })
           .join("")
-      : `<li class="empty-state">${
-          recipes.length === 0 && isLive()
-            ? "Connected to Firebase! Your recipe book is empty and ready for your recipes."
-            : `No recipes match "${escapeHtml(state.recipeSearch)}".`
-        }</li>`;
+      : `<li class="empty-state">
+          ${
+            allRecipes.length === 0 && isLive()
+              ? "Connected to Firebase! Your recipe book is empty and ready for your recipes."
+              : `<div>No ${scope === "basics" ? "basics" : "recipes"} match the current filters.</div>
+                 ${activeChips.length ? `<div style="margin-top:0.75rem;"><button type="button" class="btn btn--sm" data-clear-all-filters>Clear Filters</button></div>` : ""}`
+          }
+        </li>`;
 
     return `
       <header class="page-head page-head--row">
@@ -1632,48 +1776,109 @@
         }
       </header>
 
-      <div class="toolbar">
-        <div class="toolbar__controls">
+      <div class="toolbar toolbar--recipes">
+        <div class="toolbar__top">
           <input
             type="search"
             id="recipe-search"
             class="search-input"
-            placeholder="Search recipes by title or tag…"
+            placeholder="Search recipes, tags, or sources…"
             value="${escapeHtml(state.recipeSearch)}"
             aria-label="Search recipes"
           />
-          <select id="recipe-sort" class="sort-select" aria-label="Sort recipes">
-            <option value="name-asc" ${state.recipeSort === "name-asc" ? "selected" : ""}>Sort: Name (A–Z)</option>
-            <option value="name-desc" ${state.recipeSort === "name-desc" ? "selected" : ""}>Sort: Name (Z–A)</option>
-            <option value="date-desc" ${state.recipeSort === "date-desc" ? "selected" : ""}>Sort: Newest Added</option>
-            <option value="date-asc" ${state.recipeSort === "date-asc" ? "selected" : ""}>Sort: Oldest Added</option>
-            <option value="updated-desc" ${state.recipeSort === "updated-desc" ? "selected" : ""}>Sort: Recently Updated</option>
-          </select>
-          ${
-            basicsCount > 0
-              ? `<button type="button" class="pill ${state.showMenuOnlyInRecipes ? "is-active" : ""}" id="toggle-show-basics" aria-pressed="${Boolean(state.showMenuOnlyInRecipes)}">
-                   ${state.showMenuOnlyInRecipes ? `Menu Only (${basicsCount})` : `Show Menu Only (${basicsCount})`}
-                 </button>`
-              : ""
-          }
+          <div class="toolbar__selects">
+            ${
+              hasAnySources
+                ? `<select id="recipe-source" class="sort-select" aria-label="Filter by source">
+                     <option value="All" ${state.recipeSource === "All" ? "selected" : ""}>All Sources</option>
+                     ${sortedSources
+                       .map(
+                         (src) =>
+                           `<option value="${escapeHtml(src)}" ${state.recipeSource === src ? "selected" : ""}>${escapeHtml(src)} (${sourceCounts[src]})</option>`
+                       )
+                       .join("")}
+                     ${
+                       noSourceCount > 0
+                         ? `<option value="__none__" ${state.recipeSource === "__none__" ? "selected" : ""}>No Source (${noSourceCount})</option>`
+                         : ""
+                     }
+                   </select>`
+                : ""
+            }
+            <select id="recipe-sort" class="sort-select" aria-label="Sort recipes">
+              <option value="name-asc" ${state.recipeSort === "name-asc" ? "selected" : ""}>Sort: Name (A–Z)</option>
+              <option value="name-desc" ${state.recipeSort === "name-desc" ? "selected" : ""}>Sort: Name (Z–A)</option>
+              <option value="date-desc" ${state.recipeSort === "date-desc" ? "selected" : ""}>Sort: Newest Added</option>
+              <option value="date-asc" ${state.recipeSort === "date-asc" ? "selected" : ""}>Sort: Oldest Added</option>
+              <option value="updated-desc" ${state.recipeSort === "updated-desc" ? "selected" : ""}>Sort: Recently Updated</option>
+            </select>
+          </div>
         </div>
-        <div class="pill-bar" role="group" aria-label="Filter by tag">
-          ${allTags
-            .map(
-              (tag) => `
-            <button type="button" class="pill ${state.recipeCategory === tag ? "is-active" : ""}" data-cat="${escapeHtml(tag)}">
-              ${escapeHtml(tag)}
-            </button>`
-            )
-            .join("")}
+
+        <div class="toolbar__quick-row">
+          <div class="scope-seg" role="group" aria-label="Recipe collection">
+            <button type="button" class="scope-seg__btn ${scope === "recipes" ? "is-active" : ""}" data-recipe-scope="recipes" aria-pressed="${scope === "recipes"}">
+              Recipes <span class="scope-seg__count">${fullCount}</span>
+            </button>
+            <button type="button" class="scope-seg__btn ${scope === "menu" ? "is-active" : ""}" data-recipe-scope="menu" aria-pressed="${scope === "menu"}">
+              Menu <span class="scope-seg__count">${menuCount}</span>
+            </button>
+            ${
+              basicsCount > 0
+                ? `<button type="button" class="scope-seg__btn ${scope === "basics" ? "is-active" : ""}" data-recipe-scope="basics" aria-pressed="${scope === "basics"}">
+                     Basics <span class="scope-seg__count">${basicsCount}</span>
+                   </button>`
+                : ""
+            }
+          </div>
+          <button type="button" class="pill pill--fav ${state.recipeFavoritesOnly ? "is-active" : ""}" id="toggle-fav-filter" aria-pressed="${Boolean(state.recipeFavoritesOnly)}">
+            ♥ Favorites${favInScopeCount ? ` (${favInScopeCount})` : ""}
+          </button>
         </div>
+
+        ${
+          allTags.length > 1
+            ? `<div class="pill-bar pill-bar--scroll" role="group" aria-label="Filter by tag">
+                 ${allTags
+                   .map(
+                     (tag) => `
+                   <button type="button" class="pill ${state.recipeCategory === tag ? "is-active" : ""}" data-cat="${escapeHtml(tag)}">
+                     ${escapeHtml(tag)}
+                   </button>`
+                   )
+                   .join("")}
+               </div>`
+            : ""
+        }
       </div>
+
+      ${
+        activeChips.length
+          ? `<div class="filter-summary" aria-live="polite">
+               <span class="filter-summary__count">Showing ${filtered.length} of ${scopeRecipes.length}</span>
+               <div class="filter-summary__chips">
+                 ${activeChips
+                   .map(
+                     (c) => `
+                   <button type="button" class="filter-chip" data-clear-filter="${escapeHtml(c.key)}" title="Remove filter">
+                     <span>${escapeHtml(c.label)}</span>
+                     <span class="filter-chip__x" aria-hidden="true">×</span>
+                   </button>`
+                   )
+                   .join("")}
+                 <button type="button" class="filter-summary__clear" data-clear-all-filters>Clear all</button>
+               </div>
+             </div>`
+          : ""
+      }
 
       <ul class="recipe-index">${rows}</ul>
     `;
   }
 
   function bindRecipesEvents(stage) {
+    revealActiveScrollPill(stage);
+
     const search = stage.querySelector("#recipe-search");
     if (search) {
       search.addEventListener("input", (e) => {
@@ -1688,8 +1893,30 @@
       });
     }
 
+    stage.querySelector("#recipe-source")?.addEventListener("change", (e) => {
+      state.recipeSource = e.target.value;
+      saveScrollForRoute("recipes", 0);
+      render();
+    });
+
     stage.querySelector("#recipe-sort")?.addEventListener("change", (e) => {
       state.recipeSort = e.target.value;
+      saveScrollForRoute("recipes", 0);
+      render();
+    });
+
+    stage.querySelectorAll("[data-recipe-scope]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = btn.dataset.recipeScope;
+        if (state.recipeScope === next) return;
+        state.recipeScope = next;
+        saveScrollForRoute("recipes", 0);
+        render();
+      });
+    });
+
+    stage.querySelector("#toggle-fav-filter")?.addEventListener("click", () => {
+      state.recipeFavoritesOnly = !state.recipeFavoritesOnly;
       saveScrollForRoute("recipes", 0);
       render();
     });
@@ -1702,11 +1929,29 @@
       });
     });
 
-    stage.querySelector("#toggle-show-basics")?.addEventListener("click", () => {
-      state.showMenuOnlyInRecipes = !state.showMenuOnlyInRecipes;
-      state.recipeCategory = "All";
-      saveScrollForRoute("recipes", 0);
-      render();
+    stage.querySelectorAll("[data-clear-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.clearFilter;
+        if (key === "scope") state.recipeScope = "recipes";
+        else if (key === "favorites") state.recipeFavoritesOnly = false;
+        else if (key === "source") state.recipeSource = "All";
+        else if (key === "category") state.recipeCategory = "All";
+        else if (key === "search") state.recipeSearch = "";
+        saveScrollForRoute("recipes", 0);
+        render();
+      });
+    });
+
+    stage.querySelectorAll("[data-clear-all-filters]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.recipeScope = "recipes";
+        state.recipeFavoritesOnly = false;
+        state.recipeSource = "All";
+        state.recipeCategory = "All";
+        state.recipeSearch = "";
+        saveScrollForRoute("recipes", 0);
+        render();
+      });
     });
 
     stage.querySelectorAll("[data-fav-toggle]").forEach((btn) => {

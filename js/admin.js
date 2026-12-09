@@ -30,16 +30,22 @@
 
     const currentEmail = (authUser?.email || "").toLowerCase();
     const tagUsage = {};
+    const sourceUsage = {};
     (recipes || []).forEach((r) => {
       (r.tags || []).forEach((t) => {
         tagUsage[t] = (tagUsage[t] || 0) + 1;
       });
+      const src = String(r.meta?.sourceName || "").trim();
+      if (src) sourceUsage[src] = (sourceUsage[src] || 0) + 1;
     });
+    const sortedSources = Object.keys(sourceUsage).sort((a, b) =>
+      a.localeCompare(b, undefined, { sensitivity: "base" })
+    );
 
     return `
       <header class="page-head">
         <h1 class="page-title">Admin</h1>
-        <p class="page-subtitle">Manage master tags, authorized editors, weekly menu state, and database backups.</p>
+        <p class="page-subtitle">Manage master tags, recipe sources, authorized editors, menu state, and database backups.</p>
       </header>
 
       <!-- 1. Backup & Restore (Feature 11 Manual Parts) -->
@@ -47,7 +53,7 @@
         <div class="admin-section__head">
           <div>
             <h2 class="eink-card__title" style="margin:0;">Backup &amp; Restore (JSON)</h2>
-            <p class="eink-card__body">Download a complete snapshot of ${recipes.length} recipes, ${pantry.length} pantry items, tags, and weekly menu picks — or restore from any previous backup file.</p>
+            <p class="eink-card__body">Download a complete snapshot of ${recipes.length} recipes, ${pantry.length} pantry items, tags, and menu picks — or restore from any previous backup file.</p>
           </div>
         </div>
         <div class="header-btn-group" style="margin-top:0.85rem;">
@@ -65,7 +71,7 @@
         <div class="admin-section__head">
           <div>
             <h2 class="eink-card__title" style="margin:0;">Master Tag Manager</h2>
-            <p class="eink-card__body">Renaming a tag updates <code>settings/tags</code> and every matching recipe in one atomic batch. Rename to an existing tag to merge them.</p>
+            <p class="eink-card__body">Drag tags (or tap ↑ / ↓ on mobile) to set the exact filter pill order on <strong>Recipes</strong> and <strong>Menu</strong>. Renaming updates <code>settings/tags</code> and every matching recipe in one batch.</p>
           </div>
         </div>
 
@@ -74,23 +80,60 @@
           <button type="submit" class="btn btn--sm">Add Tag</button>
         </form>
 
-        <ul class="admin-list">
+        <ul class="admin-list" id="admin-tag-list">
           ${(masterTags || [])
-            .map(
-              (t) => `
-            <li class="admin-list__row">
-              <div>
-                <strong>${escapeHtml(t)}</strong>
-                <span class="field-hint" style="margin-left:0.45rem;">${tagUsage[t] || 0} recipe${tagUsage[t] === 1 ? "" : "s"}</span>
+            .map((t, idx, arr) => `
+            <li class="admin-list__row admin-list__row--draggable" draggable="true" data-tag-index="${idx}" data-tag-name="${escapeHtml(t)}">
+              <div class="admin-list__lead">
+                <span class="admin-drag-handle" title="Drag to reorder" aria-hidden="true">⠿</span>
+                <div>
+                  <strong>${escapeHtml(t)}</strong>
+                  <span class="field-hint" style="margin-left:0.45rem;">${tagUsage[t] || 0} recipe${tagUsage[t] === 1 ? "" : "s"}</span>
+                </div>
               </div>
               <div class="header-btn-group">
+                <span class="admin-order-btns">
+                  <button type="button" class="btn btn--ghost btn--sm admin-order-btn" data-move-tag-up="${idx}" aria-label="Move ${escapeHtml(t)} up" title="Move up" ${idx === 0 ? "disabled" : ""}>↑</button>
+                  <button type="button" class="btn btn--ghost btn--sm admin-order-btn" data-move-tag-down="${idx}" aria-label="Move ${escapeHtml(t)} down" title="Move down" ${idx === arr.length - 1 ? "disabled" : ""}>↓</button>
+                </span>
                 <button type="button" class="btn btn--ghost btn--sm" data-rename-tag="${escapeHtml(t)}">Rename / Merge</button>
                 <button type="button" class="btn btn--danger btn--sm" data-delete-tag="${escapeHtml(t)}">Delete</button>
               </div>
-            </li>`
-            )
+            </li>`)
             .join("")}
         </ul>
+      </section>
+
+      <!-- 2b. Source Manager -->
+      <section class="admin-section">
+        <div class="admin-section__head">
+          <div>
+            <h2 class="eink-card__title" style="margin:0;">Source Manager</h2>
+            <p class="eink-card__body">Consolidate or rename recipe sources across your collection. Renaming a source to an existing name merges them across all matching recipes in one batch.</p>
+          </div>
+        </div>
+
+        ${
+          sortedSources.length
+            ? `<ul class="admin-list" style="margin-top:0.85rem;">
+                ${sortedSources
+                  .map(
+                    (src) => `
+                  <li class="admin-list__row">
+                    <div>
+                      <strong>${escapeHtml(src)}</strong>
+                      <span class="field-hint" style="margin-left:0.45rem;">${sourceUsage[src]} recipe${sourceUsage[src] === 1 ? "" : "s"}</span>
+                    </div>
+                    <div class="header-btn-group">
+                      <button type="button" class="btn btn--ghost btn--sm" data-rename-source="${escapeHtml(src)}">Rename / Merge</button>
+                      <button type="button" class="btn btn--danger btn--sm" data-clear-source="${escapeHtml(src)}">Clear</button>
+                    </div>
+                  </li>`
+                  )
+                  .join("")}
+              </ul>`
+            : `<p class="field-hint" style="margin-top:0.75rem;">No recipe sources recorded yet.</p>`
+        }
       </section>
 
       <!-- 3. Authorized Editors (admins/{email}) -->
@@ -137,14 +180,14 @@
         </ul>
       </section>
 
-      <!-- 4. Weekly Menu Maintenance -->
+      <!-- 4. Menu Maintenance -->
       <section class="admin-section">
         <div class="admin-section__head">
           <div>
-            <h2 class="eink-card__title" style="margin:0;">Weekly Menu Tools</h2>
+            <h2 class="eink-card__title" style="margin:0;">Menu Tools</h2>
             <p class="eink-card__body">Currently <strong>${weeklyPicks.size}</strong> meal${weeklyPicks.size === 1 ? "" : "s"} selected on this week's menu.</p>
           </div>
-          <button type="button" class="btn btn--sm" id="admin-reset-menu" ${weeklyPicks.size === 0 ? "disabled" : ""}>Reset Weekly Menu</button>
+          <button type="button" class="btn btn--sm" id="admin-reset-menu" ${weeklyPicks.size === 0 ? "disabled" : ""}>Reset Menu</button>
         </div>
       </section>
     `;
@@ -225,6 +268,73 @@
       }
     });
 
+    // Reorder Master Tags (drag-and-drop + mobile up/down buttons)
+    const reorderTags = async (fromIdx, toIdx) => {
+      const list = [...(masterTags || [])];
+      if (fromIdx < 0 || toIdx < 0 || fromIdx >= list.length || toIdx >= list.length || fromIdx === toIdx) return;
+      const [moved] = list.splice(fromIdx, 1);
+      list.splice(toIdx, 0, moved);
+      try {
+        await window.MoserDB.saveMasterTags(list);
+      } catch (err) {
+        alert(err?.message || "Could not reorder tags.");
+      }
+    };
+
+    stage.querySelectorAll("[data-move-tag-up]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.moveTagUp);
+        reorderTags(idx, idx - 1);
+      });
+    });
+
+    stage.querySelectorAll("[data-move-tag-down]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.moveTagDown);
+        reorderTags(idx, idx + 1);
+      });
+    });
+
+    const tagList = stage.querySelector("#admin-tag-list");
+    if (tagList) {
+      let draggedIdx = null;
+      tagList.querySelectorAll("[data-tag-index]").forEach((row) => {
+        row.addEventListener("dragstart", (e) => {
+          draggedIdx = Number(row.dataset.tagIndex);
+          row.classList.add("is-dragging");
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", String(draggedIdx));
+          }
+        });
+        row.addEventListener("dragover", (e) => {
+          if (draggedIdx === null) return;
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+          row.classList.add("is-drag-over");
+        });
+        row.addEventListener("dragleave", () => {
+          row.classList.remove("is-drag-over");
+        });
+        row.addEventListener("drop", (e) => {
+          e.preventDefault();
+          row.classList.remove("is-drag-over");
+          const targetIdx = Number(row.dataset.tagIndex);
+          const fromIdx = draggedIdx;
+          draggedIdx = null;
+          if (fromIdx !== null && fromIdx !== targetIdx) {
+            reorderTags(fromIdx, targetIdx);
+          }
+        });
+        row.addEventListener("dragend", () => {
+          draggedIdx = null;
+          tagList.querySelectorAll(".is-dragging, .is-drag-over").forEach((el) => {
+            el.classList.remove("is-dragging", "is-drag-over");
+          });
+        });
+      });
+    }
+
     // Rename / Merge Tag
     stage.querySelectorAll("[data-rename-tag]").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -250,6 +360,37 @@
           alert(`Deleted "${tag}" (updated ${updated} recipe${updated === 1 ? "" : "s"}).`);
         } catch (err) {
           alert(err?.message || "Could not delete tag.");
+        }
+      });
+    });
+
+    // Rename / Merge Source
+    stage.querySelectorAll("[data-rename-source]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const oldSource = btn.dataset.renameSource;
+        const nextRaw = window.prompt(`Rename or merge source "${oldSource}" into:`, oldSource);
+        if (nextRaw === null) return;
+        const nextSource = nextRaw.trim();
+        if (!nextSource || nextSource === oldSource) return;
+        try {
+          const updated = await window.MoserDB.renameRecipeSource(oldSource, nextSource);
+          alert(`Updated "${oldSource}" → "${nextSource}" across ${updated} recipe${updated === 1 ? "" : "s"}.`);
+        } catch (err) {
+          alert(err?.message || "Could not rename source.");
+        }
+      });
+    });
+
+    // Clear Source
+    stage.querySelectorAll("[data-clear-source]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const src = btn.dataset.clearSource;
+        if (!window.confirm(`Clear source "${src}" from all recipes that use it? (The recipes themselves stay untouched.)`)) return;
+        try {
+          const updated = await window.MoserDB.clearRecipeSource(src);
+          alert(`Cleared source "${src}" from ${updated} recipe${updated === 1 ? "" : "s"}.`);
+        } catch (err) {
+          alert(err?.message || "Could not clear source.");
         }
       });
     });

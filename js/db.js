@@ -450,6 +450,25 @@
     return renameRecipeSource(sourceName, "");
   }
 
+  async function batchUpdateRecipeIngredients(updates) {
+    if (!init()) throw new Error("Firebase not initialized.");
+    const list = Array.isArray(updates) ? updates.filter((u) => u && u.id && Array.isArray(u.ingredientGroups)) : [];
+    if (!list.length) return 0;
+    const now = nowIso();
+    const CHUNK = 400;
+    for (let i = 0; i < list.length; i += CHUNK) {
+      const batch = db.batch();
+      list.slice(i, i + CHUNK).forEach((u) => {
+        batch.update(db.collection("recipes").doc(String(u.id)), {
+          ingredientGroups: u.ingredientGroups,
+          updatedAt: now,
+        });
+      });
+      await batch.commit();
+    }
+    return list.length;
+  }
+
   /* ------------------------------------------------------------------------
      Weekly Menu (weeklyMenu/current)
      ------------------------------------------------------------------------ */
@@ -500,6 +519,7 @@
       useSoon: Boolean(raw.useSoon),
       toMake: Boolean(raw.toMake),
       notes: String(raw.notes || "").trim(),
+      recipeId: raw.recipeId ? String(raw.recipeId).trim() : "",
       updatedAt: raw.updatedAt || "",
     };
   }
@@ -531,6 +551,7 @@
       useSoon: normalized.useSoon,
       toMake: normalized.toMake,
       notes: normalized.notes,
+      recipeId: normalized.recipeId,
       updatedAt: nowIso(),
     };
     await db.collection("pantry").doc(id).set(payload, { merge: true });
@@ -563,6 +584,7 @@
             useSoon: norm.useSoon,
             toMake: norm.toMake,
             notes: norm.notes,
+            recipeId: norm.recipeId,
             updatedAt: now,
           },
           { merge: true }
@@ -683,6 +705,7 @@
     deleteTag,
     renameRecipeSource,
     clearRecipeSource,
+    batchUpdateRecipeIngredients,
     subscribeWeeklyMenu,
     saveWeeklyMenu,
     subscribePantry,

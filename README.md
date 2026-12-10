@@ -45,8 +45,8 @@ Designed for young kids (including non-readers) to help pick the family's meals 
 - **Filter Pills:** Narrow choices by **`All`**, **`Picked (N)`**, **`♥ Favorites (N)`**, **`Quick & Basics`** (simple everyday meals marked `Menu Only`), or any recipe tag (ordered by your **Admin → Master Tag Manager** order) — horizontally swipeable on mobile.
 - **`+ Add Basic` Shortcut (Editors):** Quickly adds a simple household staple (e.g., *Grilled Cheese*, *Hot Dogs*, *Fish Sticks*) using the simplified `Menu Only` editor — no full step-by-step instructions required.
 - **Slim Kid-Friendly Bar + Bottom Picks & Ingredient List:** While browsing, a compact single-line floating bar shows just the picked count and a **`View Picks & List ↓`** button so cards stay front and center for kids. Tapping it jumps smoothly to the bottom **This Week's Picks** panel (with removable chips, **Clear**, and the combined checkable **Ingredient List**).
-  - **Smart Pantry Cross-Check:** Automatically matches recipe ingredients (whole-word matching) against your **Pantry & Freezer** list and displays **`In Pantry`**, **`Use Soon`**, or **`Out`** badges so you don't re-buy what you already have.
-  - **Synced Check-Offs, Copy & Reset:** Checked grocery items sync to Firebase (`weeklyMenu/current`). Use **Copy List** to paste into a notes/grocery app, or **Clear** when starting a fresh week.
+  - **Live `#Pantry` Stock Links:** Any ingredient tagged with `#pantry` appears color-coded by live stock status (green = In Stock, amber = Low / Use Soon, rust = Out) and opens the interactive **Pantry Stock Pop-Up** when tapped.
+  - **Synced Check-Offs, Copy & Reset:** Checked grocery items sync to Firebase (`weeklyMenu/current`). Use **Copy List** to paste clean plain text into a notes/grocery app, or **Clear** when starting a fresh week.
 
 ### 3. Recipes (`#recipes`, `#recipe/<id>`, `#recipe-new`, `#recipe-edit`)
 
@@ -68,7 +68,7 @@ Your full searchable household recipe book and distraction-free cooking view:
   - **Duplicate Detection:** Live warnings as you type if an exact or very similar recipe title already exists, plus overwrite protection (auto-generating `-2`, `-3` slugs when needed).
   - **`Show on Menu` & `Menu Only`:** Checking **`Show on Menu`** reveals a compact **`Menu Only`** option for quick staples, collapsing the form down to Title, Tags, Photo, and Ingredients.
   - **Tag-Chip & Source Autocomplete:** Pick from master tags (`settings/tags`) or type a new tag on the fly, and pick from existing recipe sources (or type a brand-new source) in the **Source Name** field.
-  - **`@Recipe` Linking:** Type `@` inside **Ingredients**, **Instructions**, **Notes**, or **Cook Log** entries to open an inline autocomplete menu and link another recipe from your database (`@[Title](recipe-id)`). Linked recipes render as clickable `↗` links on recipe pages and the Weekly Shopping List (and automatically match Pantry items and copy cleanly as plain text).
+  - **`@Recipe` & `#Pantry` Linking:** Type `@` inside **Ingredients**, **Instructions**, **Notes**, or **Cook Log** entries to link another recipe (`@[Title](recipe-id)`), or type `#` to link a **Pantry & Freezer** item (`#[Name](pantry-id)`). Recipe links open the linked recipe (`↗`); pantry links are color-coded by live stock status and open an interactive **Pantry Stock Pop-Up** where you can check or adjust stock (and jump to a pantry item's linked recipe, e.g. *Taco Seasoning*). Both strip cleanly to plain text when copying the Menu Ingredient List.
   - **Unified Photo / Artwork Preview:** Shows the active dish picture whether it comes from a custom uploaded/URL `imageUrl` or built-in storybook art (`Built-in Artwork` badge from `MENU_IMAGES`). Uploaded photos are automatically compressed in-browser with a 700 KB image / 950 KB Firestore document size guard.
   - **Unsaved-Changes Protection:** Prompts before accidentally navigating away or closing the tab with unsaved edits, and pauses background Firestore re-renders while you are typing.
 
@@ -82,7 +82,7 @@ Tracks everything stocked across your kitchen so weekly meal planning and grocer
   - **`− / +` Quantity Steppers** to bump counts with one tap.
   - **1-Tap Status Cycling:** Tap any item's status pill to cycle between **`In Stock`**, **`Running Low`**, and **`Out`**.
   - **1-Tap Flags:** Toggle **`Use Soon`** (highlights ingredients to prioritize in this week's menu) and **`To Make`** (restock reminder for homemade staples like broth, mixes, or bread).
-  - **Inline Editor & JSON Import:** Add, edit, or delete items inline, or bulk-import pantry items from a JSON file.
+  - **Inline Editor, Linked Recipe & JSON Import:** Add, edit, or delete items inline, optionally link a Pantry item to its homemade recipe (e.g., *Taco Seasoning* → *Taco Seasoning* recipe, surfacing a **`View Recipe →`** button inside the Stock Pop-Up and a tappable stock chip on the recipe page), or bulk-import pantry items from a JSON file.
 
 ### 5. Cooking Frameworks (`#frameworks`, `#framework/sourdough`, `#framework/chili`)
 
@@ -114,6 +114,7 @@ Visible only when signed in with an email listed in Firestore's private `admins/
 
 - **Master Tag Manager:** Add new master tags, drag-and-drop (or tap `↑` / `↓` on mobile) to control the exact filter pill order on **Recipes** and **Menu**, rename or merge a tag across every recipe in one atomic batch, or delete unused tags from `settings/tags`.
 - **Source Manager:** Lists every recipe `meta.sourceName` with its count, with **Rename / Merge** (updates all matching recipes in an atomic batch) and **Clear** actions for easy source consolidation.
+- **Tag Pantry Items in Recipes (`#pantry` Helper):** Scans untagged ingredients in Menu recipes (or all recipes) for matching Pantry items, pre-checking strong matches so you can review and apply `#[Item](id)` tags in one batch.
 - **Authorized Editors:** Add or remove Google email addresses allowed to edit the household database (with a self-lockout safeguard so you can't accidentally remove yourself).
 - **Menu Reset:** One-click reset of all picked meals and checked grocery items.
 - **Manual Backups & Restore:**

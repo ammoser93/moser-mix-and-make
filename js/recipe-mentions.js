@@ -1,12 +1,14 @@
 /* ==========================================================================
-   Moser Mix & Make — Feature 20: @Recipe Mentions & Inline Picker
-   Allows typing `@...` in recipe Ingredients, Instructions, Notes, and Cook
-   Log fields to search & insert clickable references (`@[Title](recipe-id)`).
+   Moser Mix & Make — Features 20 & 21: @Recipe & #Pantry Mentions + Picker
+   - Type `@...` to search & insert clickable recipe links:  @[Title](recipe-id)
+   - Type `#...` to search & insert color-coded pantry links: #[Name](pantry-id)
    ========================================================================== */
 
 (function () {
   const MENTION_RE = /@\[([^\]]+)\]\(([a-z0-9-]+)\)/g;
-  const TRIGGER_RE = /(^|[\s(\[—–-])@([^\n@\]]{0,40})$/;
+  const PANTRY_MENTION_RE = /#\[([^\]]+)\]\(([A-Za-z0-9_-]+)\)/g;
+  const COMBINED_MENTION_RE = /(@)\[([^\]]+)\]\(([a-z0-9-]+)\)|(#)\[([^\]]+)\]\(([A-Za-z0-9_-]+)\)/g;
+  const TRIGGER_RE = /(^|[\s(\[—–-])([@#])([^\n@#\]]{0,40})$/;
 
   function escapeHtml(str) {
     return String(str || "")
@@ -21,33 +23,75 @@
     return recipes.find((r) => r && r.id === id) || null;
   }
 
-  function stripMentionsToPlainText(str, recipes) {
-    return String(str || "").replace(MENTION_RE, (_, fallbackTitle, id) => {
-      const live = findRecipeById(recipes, id);
-      return live?.title || fallbackTitle;
+  function findPantryById(pantry, id) {
+    if (!Array.isArray(pantry) || !id) return null;
+    return pantry.find((p) => p && String(p.id) === String(id)) || null;
+  }
+
+  function getPantryStockState(item) {
+    if (!item) return "missing";
+    if (item.status === "out" || Number(item.qty) === 0) return "out";
+    if (item.status === "low" || item.useSoon) return "low";
+    return "ok";
+  }
+
+  function formatPantryStockLabel(item) {
+    if (!item) return "Removed";
+    const state = getPantryStockState(item);
+    if (state === "out") return "Out";
+    if (item.useSoon) return "Use Soon";
+    if (state === "low") return "Low";
+    return "In Stock";
+  }
+
+  function stripMentionsToPlainText(str, recipes, pantry) {
+    return String(str || "").replace(COMBINED_MENTION_RE, (_, rSig, rFallback, rId, pSig, pFallback, pId) => {
+      if (rSig) {
+        const live = findRecipeById(recipes, rId);
+        return live?.title || rFallback;
+      }
+      const livePantry = findPantryById(pantry, pId);
+      return livePantry?.name || pFallback;
     });
   }
 
-  function renderTextWithMentions(str, recipes, { preserveNewlines = false } = {}) {
+  function renderTextWithMentions(str, recipes, { preserveNewlines = false, pantry = [] } = {}) {
     const raw = String(str || "");
     const parts = [];
     let lastIndex = 0;
 
-    MENTION_RE.lastIndex = 0;
+    COMBINED_MENTION_RE.lastIndex = 0;
     let match;
-    while ((match = MENTION_RE.exec(raw)) !== null) {
+    while ((match = COMBINED_MENTION_RE.exec(raw)) !== null) {
       if (match.index > lastIndex) {
         const plain = escapeHtml(raw.slice(lastIndex, match.index));
         parts.push(preserveNewlines ? plain.replace(/\n/g, "<br />") : plain);
       }
-      const fallbackTitle = match[1];
-      const id = match[2];
-      const live = findRecipeById(recipes, id);
-      const label = live?.title || fallbackTitle;
-      parts.push(
-        `<a class="recipe-mention-link" href="#recipe/${encodeURIComponent(id)}" data-recipe-mention="${escapeHtml(id)}" title="Open recipe: ${escapeHtml(label)}">${escapeHtml(label)}</a>`
-      );
-      lastIndex = MENTION_RE.lastIndex;
+
+      if (match[1] === "@") {
+        const fallbackTitle = match[2];
+        const id = match[3];
+        const live = findRecipeById(recipes, id);
+        const label = live?.title || fallbackTitle;
+        parts.push(
+          `<a class="recipe-mention-link" href="#recipe/${encodeURIComponent(id)}" data-recipe-mention="${escapeHtml(id)}" title="Open recipe: ${escapeHtml(label)}">${escapeHtml(label)}</a>`
+        );
+      } else {
+        const fallbackName = match[5];
+        const id = match[6];
+        const liveItem = findPantryById(pantry, id);
+        const label = liveItem?.name || fallbackName;
+        const stockState = getPantryStockState(liveItem);
+        const stockLabel = formatPantryStockLabel(liveItem);
+        const titleHint = liveItem
+          ? `${label} (${liveItem.location} · ${stockLabel}) — tap to view or update stock`
+          : `${label} (not found in Pantry)`;
+        parts.push(
+          `<button type="button" class="pantry-mention-link is-${stockState}" data-pantry-mention="${escapeHtml(id)}" title="${escapeHtml(titleHint)}">${escapeHtml(label)}</button>`
+        );
+      }
+
+      lastIndex = COMBINED_MENTION_RE.lastIndex;
     }
 
     if (lastIndex < raw.length) {
@@ -88,18 +132,49 @@
     return scored.slice(0, 8).map((s) => s.recipe);
   }
 
+  function searchPantryCandidates(query, pantry) {
+    const q = String(query || "").trim().toLowerCase();
+    const pool = (Array.isArray(pantry) ? pantry : []).filter((p) => p && p.id && p.name);
+
+    const scored = [];
+    for (const p of pool) {
+      const name = String(p.name || "");
+      const low = name.toLowerCase();
+      const loc = String(p.location || "").toLowerCase();
+      if (!q) {
+        scored.push({ item: p, score: 1 });
+        continue;
+      }
+      if (low === q) scored.push({ item: p, score: 100 });
+      else if (low.startsWith(q)) scored.push({ item: p, score: 80 });
+      else if (low.includes(` ${q}`)) scored.push({ item: p, score: 60 });
+      else if (low.includes(q)) scored.push({ item: p, score: 40 });
+      else if (loc.includes(q)) scored.push({ item: p, score: 20 });
+    }
+
+    scored.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return String(a.item.name || "").localeCompare(String(b.item.name || ""), undefined, {
+        sensitivity: "base",
+      });
+    });
+
+    return scored.slice(0, 8).map((s) => s.item);
+  }
+
   function detectActiveMention(textarea) {
     if (!textarea || textarea.disabled || textarea.readOnly) return null;
     const caret = typeof textarea.selectionStart === "number" ? textarea.selectionStart : 0;
     const before = textarea.value.slice(0, caret);
     const m = before.match(TRIGGER_RE);
     if (!m) return null;
-    const query = m[2];
-    const startIndex = caret - query.length - 1; // index of '@'
-    return { startIndex, endIndex: caret, query };
+    const kind = m[2] === "#" ? "pantry" : "recipe";
+    const query = m[3];
+    const startIndex = caret - query.length - 1; // index of '@' or '#'
+    return { kind, startIndex, endIndex: caret, query };
   }
 
-  function attachMentionPicker(container, { getRecipes, excludeRecipeId, onInserted } = {}) {
+  function attachMentionPicker(container, { getRecipes, getPantry, excludeRecipeId, onInserted } = {}) {
     if (!container || typeof document === "undefined") {
       return { close: () => {}, cleanup: () => {} };
     }
@@ -107,7 +182,7 @@
     const menu = document.createElement("div");
     menu.className = "mention-menu";
     menu.setAttribute("role", "listbox");
-    menu.setAttribute("aria-label", "Link a recipe");
+    menu.setAttribute("aria-label", "Link a recipe or pantry item");
     menu.hidden = true;
     document.body.appendChild(menu);
 
@@ -150,22 +225,43 @@
         return;
       }
 
+      const isPantry = activeSpan.kind === "pantry";
+      const sigil = isPantry ? "#" : "@";
+
       if (!currentItems.length) {
-        menu.innerHTML = `<div class="mention-menu__empty">No matching recipes for "@${escapeHtml(activeSpan.query)}"</div>`;
+        menu.innerHTML = `<div class="mention-menu__empty">No matching ${isPantry ? "pantry items" : "recipes"} for "${sigil}${escapeHtml(activeSpan.query)}"</div>`;
         menu.hidden = false;
         positionMenu(activeTextarea);
         return;
       }
 
       const headerLabel = activeSpan.query
-        ? `Link recipe matching "@${escapeHtml(activeSpan.query)}"`
-        : "Link a recipe — type to filter";
+        ? `Link ${isPantry ? "pantry item" : "recipe"} matching "${sigil}${escapeHtml(activeSpan.query)}"`
+        : `Link a ${isPantry ? "pantry item" : "recipe"} — type to filter`;
 
       menu.innerHTML =
         `<div class="mention-menu__head">${headerLabel}</div>` +
         currentItems
-          .map((r, idx) => {
-            const tag = Array.isArray(r.tags) && r.tags.length ? r.tags[0] : "";
+          .map((item, idx) => {
+            if (isPantry) {
+              const stockState = getPantryStockState(item);
+              const stockLabel = formatPantryStockLabel(item);
+              return `
+                <button
+                  type="button"
+                  class="mention-menu__item ${idx === highlightedIdx ? "is-highlighted" : ""}"
+                  role="option"
+                  aria-selected="${idx === highlightedIdx}"
+                  data-mention-idx="${idx}"
+                >
+                  <span class="mention-menu__title">${escapeHtml(item.name)}</span>
+                  <span class="mention-menu__badges">
+                    ${item.location ? `<span class="tag">${escapeHtml(item.location)}</span>` : ""}
+                    <span class="pantry-stock-pill is-${stockState}">${escapeHtml(stockLabel)}</span>
+                  </span>
+                </button>`;
+            }
+            const tag = Array.isArray(item.tags) && item.tags.length ? item.tags[0] : "";
             return `
               <button
                 type="button"
@@ -174,7 +270,7 @@
                 aria-selected="${idx === highlightedIdx}"
                 data-mention-idx="${idx}"
               >
-                <span class="mention-menu__title">${escapeHtml(r.title)}</span>
+                <span class="mention-menu__title">${escapeHtml(item.title)}</span>
                 ${tag ? `<span class="tag">${escapeHtml(tag)}</span>` : ""}
               </button>`;
           })
@@ -187,10 +283,13 @@
       if (hl && hl.scrollIntoView) hl.scrollIntoView({ block: "nearest" });
     }
 
-    function insertRecipe(recipe) {
-      if (!activeTextarea || !activeSpan || !recipe) return;
+    function insertItem(item) {
+      if (!activeTextarea || !activeSpan || !item) return;
       const ta = activeTextarea;
-      const token = `@[${recipe.title}](${recipe.id})`;
+      const token =
+        activeSpan.kind === "pantry"
+          ? `#[${item.name}](${item.id})`
+          : `@[${item.title}](${item.id})`;
       const before = ta.value.slice(0, activeSpan.startIndex);
       const after = ta.value.slice(activeSpan.endIndex);
       const needsSpace = after && !/^[\s.,;:!?)]/.test(after);
@@ -204,7 +303,7 @@
       }
 
       close();
-      if (typeof onInserted === "function") onInserted(recipe, ta);
+      if (typeof onInserted === "function") onInserted(item, ta);
     }
 
     function updateFromTextarea(ta) {
@@ -213,10 +312,19 @@
         close();
         return;
       }
+      if (span.kind === "pantry" && typeof getPantry !== "function") {
+        close();
+        return;
+      }
       activeTextarea = ta;
       activeSpan = span;
-      const recipes = typeof getRecipes === "function" ? getRecipes() : [];
-      currentItems = searchMentionCandidates(span.query, recipes, excludeRecipeId);
+      if (span.kind === "pantry") {
+        const pantry = getPantry() || [];
+        currentItems = searchPantryCandidates(span.query, pantry);
+      } else {
+        const recipes = typeof getRecipes === "function" ? getRecipes() : [];
+        currentItems = searchMentionCandidates(span.query, recipes, excludeRecipeId);
+      }
       highlightedIdx = 0;
       renderMenu();
     }
@@ -242,7 +350,7 @@
         renderMenu();
       } else if ((e.key === "Enter" || e.key === "Tab") && currentItems.length) {
         e.preventDefault();
-        insertRecipe(currentItems[highlightedIdx]);
+        insertItem(currentItems[highlightedIdx]);
       } else if (e.key === "Escape") {
         e.preventDefault();
         close();
@@ -260,7 +368,7 @@
       if (!item) return;
       e.preventDefault();
       const idx = Number(item.dataset.mentionIdx);
-      if (currentItems[idx]) insertRecipe(currentItems[idx]);
+      if (currentItems[idx]) insertItem(currentItems[idx]);
     };
 
     const onDocPointerDown = (e) => {
@@ -299,9 +407,13 @@
 
   window.MoserMentions = {
     MENTION_RE,
+    PANTRY_MENTION_RE,
+    getPantryStockState,
+    formatPantryStockLabel,
     stripMentionsToPlainText,
     renderTextWithMentions,
     searchMentionCandidates,
+    searchPantryCandidates,
     attachMentionPicker,
   };
 })();

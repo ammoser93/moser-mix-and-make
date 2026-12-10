@@ -27,6 +27,7 @@
     masterTags: [...(window.MOSER_SAMPLE_DATA?.masterTags || [])],
     frameworkDefaults: {},
     pantry: (window.MOSER_SAMPLE_DATA?.pantry || []).map((item) => ({ ...item })),
+    activePantryModalId: null,
     admins: [],
     pantryUI: { search: "", location: "All", flag: "all", showForm: false, editingId: null },
     importerUI: { tab: "text", rawText: "", draftRecipe: null, draftBatch: null, error: "" },
@@ -195,6 +196,7 @@
         markLive();
         state.pantry = items;
         renderUnlessEditing();
+        if (state.activePantryModalId) renderPantryStockModal();
       }, onErr)
     );
   }
@@ -671,7 +673,10 @@
 
   function renderMentionText(str, { preserveNewlines = false } = {}) {
     if (window.MoserMentions) {
-      return window.MoserMentions.renderTextWithMentions(str, state.recipes, { preserveNewlines });
+      return window.MoserMentions.renderTextWithMentions(str, state.recipes, {
+        preserveNewlines,
+        pantry: state.pantry,
+      });
     }
     const safe = escapeHtml(str);
     return preserveNewlines ? safe.replace(/\n/g, "<br />") : safe;
@@ -679,9 +684,183 @@
 
   function plainMentionText(str) {
     if (window.MoserMentions) {
-      return window.MoserMentions.stripMentionsToPlainText(str, state.recipes);
+      return window.MoserMentions.stripMentionsToPlainText(str, state.recipes, state.pantry);
     }
     return String(str || "");
+  }
+
+  function formatPantryQty(qty) {
+    const n = Number(qty);
+    if (!Number.isFinite(n)) return "0";
+    return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2)));
+  }
+
+  async function savePantryItemLive(item) {
+    if (canEdit() && window.MoserDB) {
+      await window.MoserDB.savePantryItem(item);
+      return;
+    }
+    const idx = state.pantry.findIndex((p) => String(p.id) === String(item.id));
+    if (idx >= 0) state.pantry[idx] = { ...state.pantry[idx], ...item };
+    else state.pantry.push({ ...item, id: item.id || `local-${Date.now()}` });
+    render();
+    if (state.activePantryModalId) renderPantryStockModal();
+  }
+
+  function openPantryStockModal(pantryId) {
+    const modal = document.getElementById("pantry-stock-modal");
+    if (!modal || !pantryId) return;
+    state.activePantryModalId = String(pantryId);
+    renderPantryStockModal();
+    modal.hidden = false;
+  }
+
+  function closePantryStockModal() {
+    const modal = document.getElementById("pantry-stock-modal");
+    if (modal) modal.hidden = true;
+    state.activePantryModalId = null;
+  }
+
+  function renderPantryStockModal() {
+    const modal = document.getElementById("pantry-stock-modal");
+    const titleEl = document.getElementById("pantry-modal-title");
+    const bodyEl = document.getElementById("pantry-modal-body");
+    if (!modal || !bodyEl || !state.activePantryModalId) return;
+
+    const item = state.pantry.find((p) => String(p.id) === String(state.activePantryModalId)) || null;
+    if (!item) {
+      if (titleEl) titleEl.textContent = "Pantry Item Not Found";
+      bodyEl.innerHTML = `
+        <p class="modal-card__sub">This item is no longer in your Pantry &amp; Freezer list.</p>
+        <div class="pantry-modal__footer">
+          <a href="#pantry" class="btn btn--primary modal-full-btn" data-pantry-modal-nav>Open Pantry &amp; Freezer →</a>
+        </div>`;
+      return;
+    }
+
+    const stockState = window.MoserMentions ? window.MoserMentions.getPantryStockState(item) : item.status || "ok";
+    const statusLabels = { ok: "In Stock", low: "Low", out: "Out" };
+    const statusLabel = statusLabels[item.status] || "In Stock";
+    const linkedRecipe = item.recipeId ? state.recipes.find((r) => r.id === item.recipeId) : null;
+    const editable = canEdit();
+
+    if (titleEl) titleEl.textContent = item.name;
+
+    bodyEl.innerHTML = `
+      <div class="pantry-modal__meta">
+        <span class="tag">${escapeHtml(item.location)}</span>
+        <span class="pantry-stock-pill is-${escapeHtml(stockState)}">${escapeHtml(statusLabel)}</span>
+        ${item.useSoon ? `<span class="flag-pill flag-pill--warn is-on">Use Soon</span>` : ""}
+        ${item.toMake ? `<span class="flag-pill flag-pill--accent is-on">To Make</span>` : ""}
+      </div>
+
+      <div class="pantry-modal__stock-row">
+        <div>
+          <span class="pantry-modal__label">On Hand</span>
+          <div class="pantry-modal__qty-text">
+            <strong>${escapeHtml(formatPantryQty(item.qty))}</strong>${item.unit ? ` ${escapeHtml(item.unit)}` : ""}
+          </div>
+        </div>
+        ${
+          editable
+            ? `<div class="qty-stepper" aria-label="Adjust quantity">
+                 <button type="button" class="qty-btn" data-pm-qty="-1" aria-label="Decrease quantity">−</button>
+                 <span class="qty-value">${escapeHtml(formatPantryQty(item.qty))}</span>
+                 <button type="button" class="qty-btn" data-pm-qty="1" aria-label="Increase quantity">+</button>
+               </div>`
+            : ""
+        }
+      </div>
+
+      ${item.notes ? `<p class="pantry-modal__notes">${escapeHtml(item.notes)}</p>` : ""}
+
+      ${
+        editable
+          ? `<div class="pantry-modal__quick-actions">
+               <button type="button" class="status-btn status-btn--${escapeHtml(item.status || "ok")}" data-pm-cycle-status title="Cycle stock status">Status: ${escapeHtml(statusLabel)}</button>
+               <button type="button" class="flag-pill ${item.useSoon ? "flag-pill--warn is-on" : ""}" data-pm-flag="useSoon">Use Soon</button>
+               <button type="button" class="flag-pill ${item.toMake ? "flag-pill--accent is-on" : ""}" data-pm-flag="toMake">To Make</button>
+             </div>`
+          : ""
+      }
+
+      <div class="pantry-modal__footer">
+        ${
+          linkedRecipe
+            ? `<a href="#recipe/${encodeURIComponent(linkedRecipe.id)}" class="btn btn--primary modal-full-btn" data-pantry-modal-nav>View Recipe: ${escapeHtml(linkedRecipe.title)} →</a>`
+            : ""
+        }
+        <button type="button" class="btn ${linkedRecipe ? "" : "btn--primary"} modal-full-btn" data-pm-open-pantry="${escapeHtml(item.name)}">Open in Pantry →</button>
+      </div>
+    `;
+  }
+
+  function initPantryStockModal() {
+    const modal = document.getElementById("pantry-stock-modal");
+    const closeBtn = document.getElementById("pantry-modal-close");
+    const bodyEl = document.getElementById("pantry-modal-body");
+    if (!modal || !bodyEl) return;
+
+    closeBtn?.addEventListener("click", closePantryStockModal);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closePantryStockModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !modal.hidden) closePantryStockModal();
+    });
+
+    bodyEl.addEventListener("click", (e) => {
+      const item = state.pantry.find((p) => String(p.id) === String(state.activePantryModalId));
+
+      const qtyBtn = e.target.closest("[data-pm-qty]");
+      if (qtyBtn && item && canEdit()) {
+        const delta = Number(qtyBtn.dataset.pmQty);
+        const nextQty = Math.max(0, Number(((Number(item.qty) || 0) + delta).toFixed(2)));
+        let nextStatus = item.status;
+        if (nextQty === 0) nextStatus = "out";
+        else if (item.qty === 0 && nextQty > 0) nextStatus = "ok";
+        savePantryItemLive({ ...item, qty: nextQty, status: nextStatus });
+        return;
+      }
+
+      const statusBtn = e.target.closest("[data-pm-cycle-status]");
+      if (statusBtn && item && canEdit()) {
+        const order = ["ok", "low", "out"];
+        const next = order[(order.indexOf(item.status) + 1) % order.length];
+        savePantryItemLive({ ...item, status: next });
+        return;
+      }
+
+      const flagBtn = e.target.closest("[data-pm-flag]");
+      if (flagBtn && item && canEdit()) {
+        const field = flagBtn.dataset.pmFlag;
+        savePantryItemLive({ ...item, [field]: !item[field] });
+        return;
+      }
+
+      const openPantryBtn = e.target.closest("[data-pm-open-pantry]");
+      if (openPantryBtn) {
+        state.pantryUI.search = openPantryBtn.dataset.pmOpenPantry || "";
+        state.pantryUI.location = "All";
+        state.pantryUI.flag = "all";
+        closePantryStockModal();
+        window.location.hash = "#pantry";
+        return;
+      }
+
+      if (e.target.closest("[data-pantry-modal-nav]")) {
+        closePantryStockModal();
+      }
+    });
+
+    // Global delegated handler for tapping any #pantry link across Recipes, Cook Log, and Menu Ingredient List
+    document.getElementById("reader-stage")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-pantry-mention]");
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openPantryStockModal(btn.dataset.pantryMention);
+    });
   }
 
   function renderHeartSvg(filled) {
@@ -809,6 +988,7 @@
           isEdit: false,
           masterTags: state.masterTags,
           existingRecipes: state.recipes,
+          pantry: state.pantry,
           onSaved: (saved) => {
             activeEditorGuard = null;
             state.importedDraftForEditor = null;
@@ -840,6 +1020,7 @@
           isEdit: Boolean(existing),
           masterTags: state.masterTags,
           existingRecipes: state.recipes,
+          pantry: state.pantry,
           onSaved: (saved) => {
             activeEditorGuard = null;
             window.location.hash = saved.menuOnly ? "#menu" : `#recipe/${encodeURIComponent(saved.id)}`;
@@ -856,6 +1037,7 @@
           banner +
           window.MoserPantry.renderView({
             items: state.pantry,
+            recipes: state.recipes,
             uiState: state.pantryUI,
             canEdit: canEdit(),
             isLive: isLive(),
@@ -1008,6 +1190,8 @@
           });
         window.MoserAdmin.bindEvents(stage, {
           masterTags: state.masterTags,
+          recipes: state.recipes,
+          pantry: state.pantry,
           onResetMenu: async () => {
             state.weeklyPicks.clear();
             state.checkedGroceryKeys.clear();
@@ -1363,64 +1547,6 @@
     `;
   }
 
-  function stemFoodWord(word) {
-    let w = String(word || "").toLowerCase();
-    if (w.length <= 3) return w;
-    if (w.endsWith("ies") && w.length > 4) return `${w.slice(0, -3)}y`;
-    if (/(?:ch|sh|x|z|o)es$/.test(w) && w.length > 4) return w.slice(0, -2);
-    if (w.endsWith("s") && !/(?:ss|us|is)$/.test(w)) return w.slice(0, -1);
-    return w;
-  }
-
-  function tokenizeFoodWords(text) {
-    const STOP = new Set(["dry", "mix", "raw", "fresh", "frozen", "and", "the", "for", "with"]);
-    return String(text || "")
-      .toLowerCase()
-      .replace(/[^a-z0-9\s]/g, " ")
-      .split(/\s+/)
-      .filter((w) => w.length >= 2 && !STOP.has(w))
-      .map(stemFoodWord);
-  }
-
-  function findPantryMatch(ingredientLine) {
-    const ingWords = new Set(tokenizeFoodWords(plainMentionText(ingredientLine)));
-    if (!ingWords.size || !state.pantry.length) return null;
-
-    let best = null;
-    let bestScore = 0;
-
-    for (const item of state.pantry) {
-      const itemWords = tokenizeFoodWords(item.name);
-      if (!itemWords.length) continue;
-
-      const allPresent = itemWords.every((w) => ingWords.has(w));
-      if (!allPresent) continue;
-
-      // Prefer more specific multi-word matches, then longer names, then in-stock over out
-      const stockBonus = item.status === "out" || Number(item.qty) === 0 ? 0 : 0.5;
-      const score = itemWords.length * 100 + itemWords.join("").length + stockBonus;
-
-      if (score > bestScore) {
-        bestScore = score;
-        best = item;
-      }
-    }
-    return best;
-  }
-
-  function renderPantryMatchBadge(match) {
-    if (!match) return "";
-    if (match.useSoon) {
-      return `<span class="pantry-match-badge pantry-match-badge--low">${escapeHtml(match.location)} · Use Soon</span>`;
-    }
-    if (match.status === "out" || Number(match.qty) === 0) {
-      return `<span class="pantry-match-badge pantry-match-badge--out">Out in ${escapeHtml(match.location)}</span>`;
-    }
-    const qtyLabel = Number(match.qty) > 0 ? ` (${match.qty}${match.unit ? ` ${match.unit}` : ""})` : "";
-    const cls = match.status === "low" ? "pantry-match-badge--low" : "pantry-match-badge--ok";
-    return `<span class="pantry-match-badge ${cls}">In ${escapeHtml(match.location)}${escapeHtml(qtyLabel)}</span>`;
-  }
-
   function renderWeeklyGroceryPanel(pickedRecipes) {
     return `
       <section class="grocery-panel" id="grocery-panel" aria-labelledby="grocery-heading">
@@ -1446,11 +1572,10 @@
                 .map((ing, i) => {
                   const key = `grocery:${r.id}:${i}`;
                   const checked = state.checkedGroceryKeys.has(key);
-                  const match = findPantryMatch(ing);
                   return `
                     <li class="check-list__item ${checked ? "is-checked" : ""}" data-grocery-key="${key}" role="checkbox" aria-checked="${checked}" tabindex="0">
                       <span class="check-box" aria-hidden="true">✓</span>
-                      <span class="check-list__text">${renderMentionText(ing)}${renderPantryMatchBadge(match)}</span>
+                      <span class="check-list__text">${renderMentionText(ing)}</span>
                     </li>`;
                 })
                 .join("")}
@@ -1595,11 +1720,11 @@
 
     stage.querySelectorAll("[data-grocery-key]").forEach((el) => {
       el.addEventListener("click", (e) => {
-        if (e.target.closest("a.recipe-mention-link")) return;
+        if (e.target.closest("a.recipe-mention-link, button.pantry-mention-link")) return;
         toggleGroceryItem(el);
       });
       el.addEventListener("keydown", (e) => {
-        if (e.target.closest("a.recipe-mention-link")) return;
+        if (e.target.closest("a.recipe-mention-link, button.pantry-mention-link")) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           toggleGroceryItem(el);
@@ -2011,8 +2136,8 @@
                 </label>
               </div>
               <label class="field-label">
-                <span>What did you tweak, swap, or notice? <span class="field-opt">(type <code>@</code> to link a recipe)</span></span>
-                <textarea id="cook-log-notes" class="field-textarea" rows="3" data-mention-enabled placeholder="e.g. Swapped brown sugar for 1/2 cup maple syrup; used @Taco Seasoning…" required></textarea>
+                <span>What did you tweak, swap, or notice? <span class="field-opt">(type <code>@</code> for a recipe or <code>#</code> for pantry)</span></span>
+                <textarea id="cook-log-notes" class="field-textarea" rows="3" data-mention-enabled placeholder="e.g. Swapped brown sugar for 1/2 cup maple syrup; used #Taco Seasoning…" required></textarea>
               </label>
               <div class="cook-log__form-actions">
                 <button type="submit" class="btn btn--primary btn--sm" id="cook-log-save-btn">Save Entry</button>
@@ -2122,14 +2247,24 @@
           </div>
         </div>
         ${recipe.subtitle ? `<p class="page-subtitle">${escapeHtml(recipe.subtitle)}</p>` : ""}
-        ${
-          tags.length || metaItems.length
+        ${(() => {
+          const linkedPantryItems = state.pantry.filter((p) => p.recipeId === recipe.id);
+          const pantryChips = linkedPantryItems
+            .map((p) => {
+              const st = window.MoserMentions ? window.MoserMentions.getPantryStockState(p) : p.status || "ok";
+              const stLabel = window.MoserMentions ? window.MoserMentions.formatPantryStockLabel(p) : p.status || "In Stock";
+              const qtyPart = Number(p.qty) > 0 ? ` · ${formatPantryQty(p.qty)}${p.unit ? ` ${p.unit}` : ""}` : "";
+              return `<button type="button" class="recipe-pantry-chip is-${escapeHtml(st)}" data-pantry-mention="${escapeHtml(p.id)}" title="Tap to view or update pantry stock">Pantry: ${escapeHtml(p.name)} · ${escapeHtml(stLabel)}${escapeHtml(qtyPart)}</button>`;
+            })
+            .join("");
+          return tags.length || metaItems.length || pantryChips
             ? `<div class="recipe-meta-strip">
                  ${tags.length ? `<span class="tag-row">${tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</span>` : ""}
+                 ${pantryChips}
                  ${metaItems.join("")}
                </div>`
-            : ""
-        }
+            : "";
+        })()}
       </header>
 
       <div class="recipe-layout">
@@ -2220,11 +2355,11 @@
 
     stage.querySelectorAll("[data-check-key]").forEach((el) => {
       el.addEventListener("click", (e) => {
-        if (e.target.closest("a.recipe-mention-link")) return;
+        if (e.target.closest("a.recipe-mention-link, button.pantry-mention-link")) return;
         toggle(el);
       });
       el.addEventListener("keydown", (e) => {
-        if (e.target.closest("a.recipe-mention-link")) return;
+        if (e.target.closest("a.recipe-mention-link, button.pantry-mention-link")) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           toggle(el);
@@ -2281,6 +2416,7 @@
     if (canEdit() && window.MoserMentions) {
       activeDetailMentions = window.MoserMentions.attachMentionPicker(stage, {
         getRecipes: () => state.recipes,
+        getPantry: () => state.pantry,
         excludeRecipeId: recipe?.id || null,
       });
     }
@@ -2431,6 +2567,9 @@
     if (state.route === "recipe-new" && parsed.route !== "recipe-new") {
       state.importedDraftForEditor = null;
     }
+    if (state.route === "admin" && parsed.route !== "admin" && window.MoserAdmin?.resetOpenSections) {
+      window.MoserAdmin.resetOpenSections();
+    }
     state.route = parsed.route;
     state.recipeId = parsed.recipeId;
     state.frameworkId = parsed.frameworkId;
@@ -2491,6 +2630,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     applyPrefs();
     initReaderPopover();
+    initPantryStockModal();
     initPWA();
     initBuildVersion();
     initAuth();

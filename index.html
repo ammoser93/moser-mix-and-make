@@ -217,6 +217,17 @@
       </div>
     </div>
 
+    <!-- Pantry Stock Quick-View Pop-Up (Feature 21) -->
+    <div id="pantry-stock-modal" class="modal-backdrop modal-backdrop--sheet" role="dialog" aria-modal="true" aria-labelledby="pantry-modal-title" hidden>
+      <div class="modal-card modal-card--sheet">
+        <div class="modal-card__head">
+          <h2 id="pantry-modal-title" class="modal-card__title">Pantry Stock</h2>
+          <button type="button" class="btn btn--ghost modal-close" id="pantry-modal-close" aria-label="Close">✕</button>
+        </div>
+        <div id="pantry-modal-body"></div>
+      </div>
+    </div>
+
     <!-- Firebase Compat SDK (App, Auth, Firestore) -->
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>

@@ -105,7 +105,6 @@
 
 ## Feature 18: Recipes to find
 - [ ] **Find these family recipes and add them to the database**:
-    - sloppy joes
     - chicken fajitas
     - mini corn dogs
     - warm deli sandwich rolls that Haley makes
@@ -118,3 +117,9 @@
 
 ## Feature 20: @Recipe Tagging & Cross-Linking
 - [x] **Tag another recipe in the database (`@recipe`)** — typing `@` in Recipe Editor (Ingredients, Instructions, Notes) or Cook Log opens a live autocomplete picker inserting `@[Title](recipe-id)`; renders as clickable Kindle links (`↗`) on Recipe Detail, Cook Log, and Weekly Shopping List (stripping cleanly to plain text for Pantry cross-checks and Copy List)
+
+## Feature 21: `#Pantry` Item Tagging & Interactive Stock Pop-Up
+- [x] **Tag pantry items (`#pantry`)** — typing `#` in Recipe Editor (Ingredients, Instructions, Notes) or Cook Log opens a live autocomplete picker inserting `#[Name](pantry-id)` (parallel to `@recipe` tagging; removed automatic fuzzy matching on the Menu Ingredient List)
+- [x] **Color-coded stock links & Interactive Stock Pop-Up** — `#pantry` links display color-coded stock status (`In Stock` green, `Low` / `Use Soon` amber, `Out` rust) and open a mobile bottom-sheet / desktop pop-up showing live quantity, location, flags, notes, quick Editor `− / +` & status controls, and `Open in Pantry →`
+- [x] **Pantry ↔ Recipe bridge (e.g. Taco Seasoning)** — optional **Linked Recipe** selector on Pantry items so tapping `#Taco Seasoning` shows live stock *and* a 1-tap `View Recipe →` button, while the linked recipe page displays a tappable Pantry Stock chip and Pantry rows show a `Recipe ↗` link
+- [x] **Admin `#pantry` Tagging Helper** — collapsible reviewable checklist on `#admin` to scan Menu recipes (or all recipes) for untagged pantry matches, pre-checking strong matches and applying selected `#[Item](id)` tags in one atomic batch

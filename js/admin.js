@@ -12,6 +12,72 @@
       .replace(/"/g, "&quot;");
   }
 
+  function escapeRegex(str) {
+    return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function buildPantryTagSuggestions(recipes, pantry, { menuOnlyScope = true } = {}) {
+    const validPantry = (pantry || [])
+      .filter((p) => p && p.id && String(p.name || "").trim().length >= 3)
+      .map((p) => ({
+        id: String(p.id),
+        name: String(p.name).trim(),
+        location: p.location || "Pantry",
+        wordCount: String(p.name).trim().split(/\s+/).length,
+        re: new RegExp(`\\b${escapeRegex(String(p.name).trim())}\\b`, "i"),
+      }))
+      .sort((a, b) => b.name.length - a.name.length);
+
+    if (!validPantry.length) return [];
+
+    const suggestions = [];
+    const targetRecipes = (recipes || [])
+      .filter((r) => r && r.id && (!menuOnlyScope || r.showOnMenu !== false))
+      .sort((a, b) => String(a.title || "").localeCompare(String(b.title || ""), undefined, { sensitivity: "base" }));
+
+    for (const r of targetRecipes) {
+      const groups = Array.isArray(r.ingredientGroups) ? r.ingredientGroups : [];
+      groups.forEach((group, gi) => {
+        const items = Array.isArray(group?.items) ? group.items : [];
+        items.forEach((line, ii) => {
+          const raw = String(line || "");
+          if (!raw.trim() || raw.includes("#[") || raw.includes("@[")) return;
+
+          for (const p of validPantry) {
+            const m = p.re.exec(raw);
+            if (!m) continue;
+            const replaced = `${raw.slice(0, m.index)}#[${p.name}](${p.id})${raw.slice(m.index + m[0].length)}`;
+            const isExactLine = raw.trim().toLowerCase() === p.name.toLowerCase();
+            const strong = isExactLine || p.wordCount >= 2;
+            suggestions.push({
+              key: `${r.id}::${gi}::${ii}`,
+              recipeId: r.id,
+              recipeTitle: r.title || r.id,
+              groupIdx: gi,
+              itemIdx: ii,
+              pantryId: p.id,
+              pantryName: p.name,
+              pantryLocation: p.location,
+              before: raw,
+              after: replaced,
+              strong,
+            });
+            break;
+          }
+        });
+      });
+    }
+
+    return suggestions;
+  }
+
+  let pantryTaggerScope = "menu";
+  const openSections = new Set();
+
+  function resetOpenSections() {
+    openSections.clear();
+  }
+
   function renderView({ canEdit, authUser, recipes, pantry, masterTags, admins, weeklyPicks }) {
     if (!canEdit) {
       return `
@@ -49,152 +115,258 @@
       </header>
 
       <!-- 1. Backup & Restore (Feature 11 Manual Parts) -->
-      <section class="admin-section">
-        <div class="admin-section__head">
+      <details class="admin-section admin-collapsible" data-admin-section="backup" ${openSections.has("backup") ? "open" : ""}>
+        <summary class="admin-collapsible__summary">
           <div>
             <h2 class="eink-card__title" style="margin:0;">Backup &amp; Restore (JSON)</h2>
-            <p class="eink-card__body">Download a complete snapshot of ${recipes.length} recipes, ${pantry.length} pantry items, tags, and menu picks — or restore from any previous backup file.</p>
+            <p class="eink-card__body" style="margin-top:0.2rem;">Download a complete snapshot of ${recipes.length} recipes, ${pantry.length} pantry items, tags, and menu picks — or restore from any previous backup file.</p>
           </div>
+          <span class="admin-collapsible__right">
+            <span class="tag">${recipes.length} recipes</span>
+            <span class="admin-collapsible__chevron" aria-hidden="true">▸</span>
+          </span>
+        </summary>
+        <div class="admin-collapsible__body">
+          <div class="header-btn-group">
+            <button type="button" class="btn btn--primary" id="admin-backup-btn">Back Up Now (Download JSON)</button>
+            <label class="btn" style="cursor:pointer;">
+              Restore from Backup JSON
+              <input type="file" id="admin-restore-file" accept=".json,application/json" hidden />
+            </label>
+          </div>
+          <p class="field-hint" id="admin-backup-status" style="margin-top:0.6rem;"></p>
         </div>
-        <div class="header-btn-group" style="margin-top:0.85rem;">
-          <button type="button" class="btn btn--primary" id="admin-backup-btn">Back Up Now (Download JSON)</button>
-          <label class="btn" style="cursor:pointer;">
-            Restore from Backup JSON
-            <input type="file" id="admin-restore-file" accept=".json,application/json" hidden />
-          </label>
-        </div>
-        <p class="field-hint" id="admin-backup-status" style="margin-top:0.6rem;"></p>
-      </section>
+      </details>
 
       <!-- 2. Master Tag Manager -->
-      <section class="admin-section">
-        <div class="admin-section__head">
+      <details class="admin-section admin-collapsible" data-admin-section="tags" ${openSections.has("tags") ? "open" : ""}>
+        <summary class="admin-collapsible__summary">
           <div>
             <h2 class="eink-card__title" style="margin:0;">Master Tag Manager</h2>
-            <p class="eink-card__body">Drag tags (or tap ↑ / ↓ on mobile) to set the exact filter pill order on <strong>Recipes</strong> and <strong>Menu</strong>. Renaming updates <code>settings/tags</code> and every matching recipe in one batch.</p>
+            <p class="eink-card__body" style="margin-top:0.2rem;">Drag tags (or tap ↑ / ↓ on mobile) to set the exact filter pill order on <strong>Recipes</strong> and <strong>Menu</strong>. Renaming updates <code>settings/tags</code> and every matching recipe in one batch.</p>
           </div>
-        </div>
+          <span class="admin-collapsible__right">
+            <span class="tag">${(masterTags || []).length} tag${(masterTags || []).length === 1 ? "" : "s"}</span>
+            <span class="admin-collapsible__chevron" aria-hidden="true">▸</span>
+          </span>
+        </summary>
+        <div class="admin-collapsible__body">
+          <form id="admin-add-tag-form" class="photo-picker__controls" style="margin:0 0 0.85rem;">
+            <input type="text" id="admin-new-tag-input" class="field-input" placeholder="New tag name (e.g. Grill, Slow Cooker)…" required />
+            <button type="submit" class="btn btn--sm">Add Tag</button>
+          </form>
 
-        <form id="admin-add-tag-form" class="photo-picker__controls" style="margin:0.85rem 0;">
-          <input type="text" id="admin-new-tag-input" class="field-input" placeholder="New tag name (e.g. Grill, Slow Cooker)…" required />
-          <button type="submit" class="btn btn--sm">Add Tag</button>
-        </form>
-
-        <ul class="admin-list" id="admin-tag-list">
-          ${(masterTags || [])
-            .map((t, idx, arr) => `
-            <li class="admin-list__row admin-list__row--draggable" draggable="true" data-tag-index="${idx}" data-tag-name="${escapeHtml(t)}">
-              <div class="admin-list__lead">
-                <span class="admin-drag-handle" title="Drag to reorder" aria-hidden="true">⠿</span>
-                <div>
-                  <strong>${escapeHtml(t)}</strong>
-                  <span class="field-hint" style="margin-left:0.45rem;">${tagUsage[t] || 0} recipe${tagUsage[t] === 1 ? "" : "s"}</span>
+          <ul class="admin-list" id="admin-tag-list">
+            ${(masterTags || [])
+              .map((t, idx, arr) => `
+              <li class="admin-list__row admin-list__row--draggable" draggable="true" data-tag-index="${idx}" data-tag-name="${escapeHtml(t)}">
+                <div class="admin-list__lead">
+                  <span class="admin-drag-handle" title="Drag to reorder" aria-hidden="true">⠿</span>
+                  <div>
+                    <strong>${escapeHtml(t)}</strong>
+                    <span class="field-hint" style="margin-left:0.45rem;">${tagUsage[t] || 0} recipe${tagUsage[t] === 1 ? "" : "s"}</span>
+                  </div>
                 </div>
-              </div>
-              <div class="header-btn-group">
-                <span class="admin-order-btns">
-                  <button type="button" class="btn btn--ghost btn--sm admin-order-btn" data-move-tag-up="${idx}" aria-label="Move ${escapeHtml(t)} up" title="Move up" ${idx === 0 ? "disabled" : ""}>↑</button>
-                  <button type="button" class="btn btn--ghost btn--sm admin-order-btn" data-move-tag-down="${idx}" aria-label="Move ${escapeHtml(t)} down" title="Move down" ${idx === arr.length - 1 ? "disabled" : ""}>↓</button>
-                </span>
-                <button type="button" class="btn btn--ghost btn--sm" data-rename-tag="${escapeHtml(t)}">Rename / Merge</button>
-                <button type="button" class="btn btn--danger btn--sm" data-delete-tag="${escapeHtml(t)}">Delete</button>
-              </div>
-            </li>`)
-            .join("")}
-        </ul>
-      </section>
+                <div class="header-btn-group">
+                  <span class="admin-order-btns">
+                    <button type="button" class="btn btn--ghost btn--sm admin-order-btn" data-move-tag-up="${idx}" aria-label="Move ${escapeHtml(t)} up" title="Move up" ${idx === 0 ? "disabled" : ""}>↑</button>
+                    <button type="button" class="btn btn--ghost btn--sm admin-order-btn" data-move-tag-down="${idx}" aria-label="Move ${escapeHtml(t)} down" title="Move down" ${idx === arr.length - 1 ? "disabled" : ""}>↓</button>
+                  </span>
+                  <button type="button" class="btn btn--ghost btn--sm" data-rename-tag="${escapeHtml(t)}">Rename / Merge</button>
+                  <button type="button" class="btn btn--danger btn--sm" data-delete-tag="${escapeHtml(t)}">Delete</button>
+                </div>
+              </li>`)
+              .join("")}
+          </ul>
+        </div>
+      </details>
 
       <!-- 2b. Source Manager -->
-      <section class="admin-section">
-        <div class="admin-section__head">
+      <details class="admin-section admin-collapsible" data-admin-section="sources" ${openSections.has("sources") ? "open" : ""}>
+        <summary class="admin-collapsible__summary">
           <div>
             <h2 class="eink-card__title" style="margin:0;">Source Manager</h2>
-            <p class="eink-card__body">Consolidate or rename recipe sources across your collection. Renaming a source to an existing name merges them across all matching recipes in one batch.</p>
+            <p class="eink-card__body" style="margin-top:0.2rem;">Consolidate or rename recipe sources across your collection. Renaming a source to an existing name merges them across all matching recipes in one batch.</p>
           </div>
+          <span class="admin-collapsible__right">
+            <span class="tag">${sortedSources.length} source${sortedSources.length === 1 ? "" : "s"}</span>
+            <span class="admin-collapsible__chevron" aria-hidden="true">▸</span>
+          </span>
+        </summary>
+        <div class="admin-collapsible__body">
+          ${
+            sortedSources.length
+              ? `<ul class="admin-list">
+                  ${sortedSources
+                    .map(
+                      (src) => `
+                    <li class="admin-list__row">
+                      <div>
+                        <strong>${escapeHtml(src)}</strong>
+                        <span class="field-hint" style="margin-left:0.45rem;">${sourceUsage[src]} recipe${sourceUsage[src] === 1 ? "" : "s"}</span>
+                      </div>
+                      <div class="header-btn-group">
+                        <button type="button" class="btn btn--ghost btn--sm" data-rename-source="${escapeHtml(src)}">Rename / Merge</button>
+                        <button type="button" class="btn btn--danger btn--sm" data-clear-source="${escapeHtml(src)}">Clear</button>
+                      </div>
+                    </li>`
+                    )
+                    .join("")}
+                </ul>`
+              : `<p class="field-hint">No recipe sources recorded yet.</p>`
+          }
         </div>
+      </details>
 
-        ${
-          sortedSources.length
-            ? `<ul class="admin-list" style="margin-top:0.85rem;">
-                ${sortedSources
-                  .map(
-                    (src) => `
-                  <li class="admin-list__row">
-                    <div>
-                      <strong>${escapeHtml(src)}</strong>
-                      <span class="field-hint" style="margin-left:0.45rem;">${sourceUsage[src]} recipe${sourceUsage[src] === 1 ? "" : "s"}</span>
-                    </div>
-                    <div class="header-btn-group">
-                      <button type="button" class="btn btn--ghost btn--sm" data-rename-source="${escapeHtml(src)}">Rename / Merge</button>
-                      <button type="button" class="btn btn--danger btn--sm" data-clear-source="${escapeHtml(src)}">Clear</button>
-                    </div>
-                  </li>`
-                  )
-                  .join("")}
-              </ul>`
-            : `<p class="field-hint" style="margin-top:0.75rem;">No recipe sources recorded yet.</p>`
-        }
-      </section>
+      <!-- 2c. Pantry Tag Backfill Helper (Feature 21) -->
+      ${(() => {
+        const suggestions = buildPantryTagSuggestions(recipes, pantry, {
+          menuOnlyScope: pantryTaggerScope === "menu",
+        });
+        const strongCount = suggestions.filter((s) => s.strong).length;
+        return `
+      <details class="admin-section admin-collapsible" id="admin-pantry-tagger" data-admin-section="pantry-tagger" ${openSections.has("pantry-tagger") ? "open" : ""}>
+        <summary class="admin-collapsible__summary">
+          <div>
+            <h2 class="eink-card__title" style="margin:0;">Tag Pantry Items in Recipes (<code>#pantry</code> Helper)</h2>
+            <p class="eink-card__body" style="margin-top:0.2rem;">Scan untagged ingredients for matching Pantry items, uncheck any false positives, and apply <code>#[Item](id)</code> tags in one batch.</p>
+          </div>
+          <span class="admin-collapsible__right">
+            <span class="tag" data-tagger-count>${suggestions.length} match${suggestions.length === 1 ? "" : "es"}</span>
+            <span class="admin-collapsible__chevron" aria-hidden="true">▸</span>
+          </span>
+        </summary>
+
+        <div class="admin-collapsible__body">
+          <div class="admin-tagger__controls">
+            <div class="scope-seg" role="group" aria-label="Scan scope">
+              <button type="button" class="scope-seg__btn ${pantryTaggerScope === "menu" ? "is-active" : ""}" data-tagger-scope="menu">Menu Recipes</button>
+              <button type="button" class="scope-seg__btn ${pantryTaggerScope === "all" ? "is-active" : ""}" data-tagger-scope="all">All Recipes</button>
+            </div>
+            ${
+              suggestions.length
+                ? `<div class="header-btn-group">
+                     <button type="button" class="btn btn--ghost btn--sm" id="tagger-select-strong">Strong (${strongCount})</button>
+                     <button type="button" class="btn btn--ghost btn--sm" id="tagger-select-all">All</button>
+                     <button type="button" class="btn btn--ghost btn--sm" id="tagger-select-none">None</button>
+                     <button type="button" class="btn btn--primary btn--sm" id="tagger-apply-btn">Apply Selected (${strongCount})</button>
+                   </div>`
+                : ""
+            }
+          </div>
+
+          ${
+            suggestions.length
+              ? `<ul class="admin-list admin-tagger__list" id="admin-tagger-list">
+                  ${suggestions
+                    .map(
+                      (s) => `
+                    <li class="admin-tagger__row">
+                      <label class="admin-tagger__label">
+                        <input type="checkbox" class="admin-tagger__cb" data-tagger-key="${escapeHtml(s.key)}" data-tagger-strong="${s.strong ? "1" : "0"}" ${s.strong ? "checked" : ""} />
+                        <div class="admin-tagger__text">
+                          <div class="admin-tagger__head">
+                            <strong>${escapeHtml(s.recipeTitle)}</strong>
+                            <span class="tag">${escapeHtml(s.pantryLocation)}</span>
+                            ${s.strong ? `<span class="tag">Strong</span>` : `<span class="field-hint">Review</span>`}
+                          </div>
+                          <div class="admin-tagger__diff">
+                            <span class="admin-tagger__before">${escapeHtml(s.before)}</span>
+                            <span aria-hidden="true">→</span>
+                            <span class="admin-tagger__after">${escapeHtml(s.after)}</span>
+                          </div>
+                        </div>
+                      </label>
+                    </li>`
+                    )
+                    .join("")}
+                </ul>`
+              : `<p class="field-hint" style="margin-top:0.75rem;">No untagged pantry matches found in ${pantryTaggerScope === "menu" ? "Menu recipes" : "all recipes"}.</p>`
+          }
+        </div>
+      </details>`;
+      })()}
 
       <!-- 3. Authorized Editors (admins/{email}) -->
-      <section class="admin-section">
-        <div class="admin-section__head">
+      <details class="admin-section admin-collapsible" data-admin-section="editors" ${openSections.has("editors") ? "open" : ""}>
+        <summary class="admin-collapsible__summary">
           <div>
             <h2 class="eink-card__title" style="margin:0;">Authorized Editors</h2>
-            <p class="eink-card__body">Google accounts listed here have full edit access (enforced by <code>firestore.rules</code>). Everyone else stays read-only.</p>
+            <p class="eink-card__body" style="margin-top:0.2rem;">Google accounts listed here have full edit access (enforced by <code>firestore.rules</code>). Everyone else stays read-only.</p>
           </div>
+          <span class="admin-collapsible__right">
+            <span class="tag">${(admins || []).length} editor${(admins || []).length === 1 ? "" : "s"}</span>
+            <span class="admin-collapsible__chevron" aria-hidden="true">▸</span>
+          </span>
+        </summary>
+        <div class="admin-collapsible__body">
+          <form id="admin-add-editor-form" class="form-grid-3" style="margin:0 0 0.85rem; align-items:end;">
+            <label class="field-label">
+              <span>Google Email</span>
+              <input type="email" id="admin-editor-email" class="field-input" placeholder="name@gmail.com" required />
+            </label>
+            <label class="field-label">
+              <span>Display Name</span>
+              <input type="text" id="admin-editor-name" class="field-input" placeholder="e.g. Haley" />
+            </label>
+            <button type="submit" class="btn">Add Editor</button>
+          </form>
+
+          <ul class="admin-list">
+            ${(admins || [])
+              .map((a) => {
+                const isSelf = a.email.toLowerCase() === currentEmail;
+                return `
+                  <li class="admin-list__row">
+                    <div>
+                      <strong>${escapeHtml(a.name || a.email)}</strong>
+                      <span class="field-hint" style="margin-left:0.45rem;">${escapeHtml(a.email)}${isSelf ? " (you)" : ""}</span>
+                    </div>
+                    <div>
+                      ${
+                        isSelf
+                          ? `<span class="tag">Current User</span>`
+                          : `<button type="button" class="btn btn--danger btn--sm" data-remove-admin="${escapeHtml(a.email)}">Remove</button>`
+                      }
+                    </div>
+                  </li>`;
+              })
+              .join("")}
+          </ul>
         </div>
-
-        <form id="admin-add-editor-form" class="form-grid-3" style="margin:0.85rem 0; align-items:end;">
-          <label class="field-label">
-            <span>Google Email</span>
-            <input type="email" id="admin-editor-email" class="field-input" placeholder="name@gmail.com" required />
-          </label>
-          <label class="field-label">
-            <span>Display Name</span>
-            <input type="text" id="admin-editor-name" class="field-input" placeholder="e.g. Haley" />
-          </label>
-          <button type="submit" class="btn">Add Editor</button>
-        </form>
-
-        <ul class="admin-list">
-          ${(admins || [])
-            .map((a) => {
-              const isSelf = a.email.toLowerCase() === currentEmail;
-              return `
-                <li class="admin-list__row">
-                  <div>
-                    <strong>${escapeHtml(a.name || a.email)}</strong>
-                    <span class="field-hint" style="margin-left:0.45rem;">${escapeHtml(a.email)}${isSelf ? " (you)" : ""}</span>
-                  </div>
-                  <div>
-                    ${
-                      isSelf
-                        ? `<span class="tag">Current User</span>`
-                        : `<button type="button" class="btn btn--danger btn--sm" data-remove-admin="${escapeHtml(a.email)}">Remove</button>`
-                    }
-                  </div>
-                </li>`;
-            })
-            .join("")}
-        </ul>
-      </section>
+      </details>
 
       <!-- 4. Menu Maintenance -->
-      <section class="admin-section">
-        <div class="admin-section__head">
+      <details class="admin-section admin-collapsible" data-admin-section="menu" ${openSections.has("menu") ? "open" : ""}>
+        <summary class="admin-collapsible__summary">
           <div>
             <h2 class="eink-card__title" style="margin:0;">Menu Tools</h2>
-            <p class="eink-card__body">Currently <strong>${weeklyPicks.size}</strong> meal${weeklyPicks.size === 1 ? "" : "s"} selected on this week's menu.</p>
+            <p class="eink-card__body" style="margin-top:0.2rem;">Currently <strong>${weeklyPicks.size}</strong> meal${weeklyPicks.size === 1 ? "" : "s"} selected on this week's menu.</p>
           </div>
+          <span class="admin-collapsible__right">
+            <span class="tag">${weeklyPicks.size} picked</span>
+            <span class="admin-collapsible__chevron" aria-hidden="true">▸</span>
+          </span>
+        </summary>
+        <div class="admin-collapsible__body">
           <button type="button" class="btn btn--sm" id="admin-reset-menu" ${weeklyPicks.size === 0 ? "disabled" : ""}>Reset Menu</button>
         </div>
-      </section>
+      </details>
     `;
   }
 
-  function bindEvents(stage, { masterTags, onResetMenu }) {
+  function bindEvents(stage, { masterTags, recipes = [], pantry = [], onResetMenu }) {
     const statusEl = stage.querySelector("#admin-backup-status");
+
+    // Preserve open/closed state during live Firestore re-renders on Admin
+    stage.querySelectorAll("details[data-admin-section]").forEach((det) => {
+      det.addEventListener("toggle", () => {
+        const key = det.dataset.adminSection;
+        if (!key) return;
+        if (det.open) openSections.add(key);
+        else openSections.delete(key);
+      });
+    });
 
     // Back Up Now (Download JSON)
     stage.querySelector("#admin-backup-btn")?.addEventListener("click", async () => {
@@ -422,14 +594,160 @@
       });
     });
 
-    // Reset Weekly Menu
+    // Reset Menu
     stage.querySelector("#admin-reset-menu")?.addEventListener("click", async () => {
       if (!window.confirm("Clear all picked meals and checked grocery items for this week?")) return;
       await onResetMenu();
     });
+
+    // #pantry Tag Backfill Helper
+    const taggerEl = stage.querySelector("#admin-pantry-tagger");
+    if (taggerEl) {
+      const updateApplyCount = () => {
+        const checkedCount = taggerEl.querySelectorAll(".admin-tagger__cb:checked").length;
+        const applyBtn = taggerEl.querySelector("#tagger-apply-btn");
+        if (applyBtn) {
+          applyBtn.textContent = `Apply Selected (${checkedCount})`;
+          applyBtn.disabled = checkedCount === 0;
+        }
+      };
+
+      taggerEl.querySelectorAll("[data-tagger-scope]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const next = btn.dataset.taggerScope;
+          if (pantryTaggerScope === next) return;
+          pantryTaggerScope = next;
+          // Re-render admin panel cleanly via hash-preserving custom rerender by updating inner details
+          const suggestions = buildPantryTagSuggestions(recipes, pantry, { menuOnlyScope: pantryTaggerScope === "menu" });
+          const strongCount = suggestions.filter((s) => s.strong).length;
+          const countBadge = taggerEl.querySelector("[data-tagger-count]");
+          if (countBadge) countBadge.textContent = `${suggestions.length} match${suggestions.length === 1 ? "" : "es"}`;
+          taggerEl.querySelectorAll("[data-tagger-scope]").forEach((b) => b.classList.toggle("is-active", b.dataset.taggerScope === next));
+          const bodyWrap = taggerEl.querySelector(".admin-collapsible__body") || taggerEl;
+          const listWrap = bodyWrap.querySelector("#admin-tagger-list") || bodyWrap.querySelector(".field-hint:last-child");
+          const controls = bodyWrap.querySelector(".admin-tagger__controls");
+          const oldBtns = controls.querySelector(".header-btn-group");
+          if (oldBtns) oldBtns.remove();
+          if (suggestions.length) {
+            controls.insertAdjacentHTML(
+              "beforeend",
+              `<div class="header-btn-group">
+                 <button type="button" class="btn btn--ghost btn--sm" id="tagger-select-strong">Strong (${strongCount})</button>
+                 <button type="button" class="btn btn--ghost btn--sm" id="tagger-select-all">All</button>
+                 <button type="button" class="btn btn--ghost btn--sm" id="tagger-select-none">None</button>
+                 <button type="button" class="btn btn--primary btn--sm" id="tagger-apply-btn">Apply Selected (${strongCount})</button>
+               </div>`
+            );
+          }
+          if (listWrap) listWrap.remove();
+          bodyWrap.insertAdjacentHTML(
+            "beforeend",
+            suggestions.length
+              ? `<ul class="admin-list admin-tagger__list" id="admin-tagger-list">
+                  ${suggestions
+                    .map(
+                      (s) => `
+                    <li class="admin-tagger__row">
+                      <label class="admin-tagger__label">
+                        <input type="checkbox" class="admin-tagger__cb" data-tagger-key="${escapeHtml(s.key)}" data-tagger-strong="${s.strong ? "1" : "0"}" ${s.strong ? "checked" : ""} />
+                        <div class="admin-tagger__text">
+                          <div class="admin-tagger__head">
+                            <strong>${escapeHtml(s.recipeTitle)}</strong>
+                            <span class="tag">${escapeHtml(s.pantryLocation)}</span>
+                            ${s.strong ? `<span class="tag">Strong</span>` : `<span class="field-hint">Review</span>`}
+                          </div>
+                          <div class="admin-tagger__diff">
+                            <span class="admin-tagger__before">${escapeHtml(s.before)}</span>
+                            <span aria-hidden="true">→</span>
+                            <span class="admin-tagger__after">${escapeHtml(s.after)}</span>
+                          </div>
+                        </div>
+                      </label>
+                    </li>`
+                    )
+                    .join("")}
+                </ul>`
+              : `<p class="field-hint" style="margin-top:0.75rem;">No untagged pantry matches found in ${pantryTaggerScope === "menu" ? "Menu recipes" : "all recipes"}.</p>`
+          );
+          wireTaggerActions(suggestions);
+        });
+      });
+
+      const wireTaggerActions = (suggestions) => {
+        const byKey = new Map(suggestions.map((s) => [s.key, s]));
+        taggerEl.querySelectorAll(".admin-tagger__cb").forEach((cb) => {
+          cb.addEventListener("change", updateApplyCount);
+        });
+        taggerEl.querySelector("#tagger-select-strong")?.addEventListener("click", () => {
+          taggerEl.querySelectorAll(".admin-tagger__cb").forEach((cb) => {
+            cb.checked = cb.dataset.taggerStrong === "1";
+          });
+          updateApplyCount();
+        });
+        taggerEl.querySelector("#tagger-select-all")?.addEventListener("click", () => {
+          taggerEl.querySelectorAll(".admin-tagger__cb").forEach((cb) => (cb.checked = true));
+          updateApplyCount();
+        });
+        taggerEl.querySelector("#tagger-select-none")?.addEventListener("click", () => {
+          taggerEl.querySelectorAll(".admin-tagger__cb").forEach((cb) => (cb.checked = false));
+          updateApplyCount();
+        });
+        taggerEl.querySelector("#tagger-apply-btn")?.addEventListener("click", async () => {
+          const picked = [...taggerEl.querySelectorAll(".admin-tagger__cb:checked")]
+            .map((cb) => byKey.get(cb.dataset.taggerKey))
+            .filter(Boolean);
+          if (!picked.length) return;
+          const byRecipe = new Map();
+          picked.forEach((s) => {
+            if (!byRecipe.has(s.recipeId)) byRecipe.set(s.recipeId, []);
+            byRecipe.get(s.recipeId).push(s);
+          });
+          const ok = window.confirm(
+            `Insert #pantry tags into ${picked.length} ingredient line${picked.length === 1 ? "" : "s"} across ${byRecipe.size} recipe${byRecipe.size === 1 ? "" : "s"}?`
+          );
+          if (!ok) return;
+
+          const applyBtn = taggerEl.querySelector("#tagger-apply-btn");
+          if (applyBtn) {
+            applyBtn.disabled = true;
+            applyBtn.textContent = "Applying…";
+          }
+          try {
+            const updates = [];
+            for (const [recipeId, list] of byRecipe.entries()) {
+              const recipe = recipes.find((r) => r.id === recipeId);
+              if (!recipe) continue;
+              const nextGroups = (recipe.ingredientGroups || []).map((g) => ({
+                label: g.label || "",
+                items: [...(g.items || [])],
+              }));
+              list.forEach((s) => {
+                if (nextGroups[s.groupIdx] && typeof nextGroups[s.groupIdx].items[s.itemIdx] === "string") {
+                  nextGroups[s.groupIdx].items[s.itemIdx] = s.after;
+                }
+              });
+              updates.push({ id: recipeId, ingredientGroups: nextGroups });
+            }
+            const updatedCount = await window.MoserDB.batchUpdateRecipeIngredients(updates);
+            alert(`Tagged ${picked.length} pantry link${picked.length === 1 ? "" : "s"} across ${updatedCount} recipe${updatedCount === 1 ? "" : "s"}!`);
+          } catch (err) {
+            alert(err?.message || "Could not apply #pantry tags.");
+            updateApplyCount();
+          }
+        });
+        updateApplyCount();
+      };
+
+      const initialSuggestions = buildPantryTagSuggestions(recipes, pantry, {
+        menuOnlyScope: pantryTaggerScope === "menu",
+      });
+      wireTaggerActions(initialSuggestions);
+    }
   }
 
   window.MoserAdmin = {
+    buildPantryTagSuggestions,
+    resetOpenSections,
     renderView,
     bindEvents,
   };

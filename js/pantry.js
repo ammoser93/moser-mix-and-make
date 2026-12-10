@@ -21,7 +21,8 @@
     return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2)));
   }
 
-  function renderView({ items, uiState, canEdit, isLive }) {
+  function renderView({ items, recipes = [], uiState, canEdit, isLive }) {
+    const recipeById = new Map((recipes || []).map((r) => [r.id, r]));
     const useSoonCount = items.filter((i) => i.useSoon).length;
     const toMakeCount = items.filter((i) => i.toMake).length;
     const lowOutCount = items.filter((i) => i.status !== "ok").length;
@@ -80,7 +81,7 @@
         }
       </header>
 
-      ${uiState.showForm && canEdit ? renderItemForm(editingItem) : ""}
+      ${uiState.showForm && canEdit ? renderItemForm(editingItem, recipes) : ""}
 
       <div class="toolbar">
         <div class="toolbar__controls">
@@ -124,6 +125,7 @@
             ? filtered
                 .map((item) => {
                   const s = statusMeta[item.status] || statusMeta.ok;
+                  const linkedRecipe = item.recipeId ? recipeById.get(item.recipeId) : null;
                   return `
                     <article class="pantry-row ${item.useSoon ? "pantry-row--use-soon" : ""}" data-item-id="${escapeHtml(item.id)}">
                       <div class="pantry-row__main">
@@ -131,6 +133,11 @@
                           <span class="pantry-row__name">${escapeHtml(item.name)}</span>
                           <span class="tag">${escapeHtml(item.location)}</span>
                           ${item.unit ? `<span class="pantry-row__unit">${escapeHtml(item.unit)}</span>` : ""}
+                          ${
+                            linkedRecipe
+                              ? `<a class="recipe-mention-link pantry-row__recipe-link" href="#recipe/${encodeURIComponent(linkedRecipe.id)}" title="Open linked recipe: ${escapeHtml(linkedRecipe.title)}">Recipe</a>`
+                              : ""
+                          }
                         </div>
                         ${item.notes ? `<p class="pantry-row__notes">${escapeHtml(item.notes)}</p>` : ""}
                       </div>
@@ -201,7 +208,7 @@
     `;
   }
 
-  function renderItemForm(item) {
+  function renderItemForm(item, recipes = []) {
     const isEdit = Boolean(item);
     const val = item || {
       id: "",
@@ -213,7 +220,11 @@
       useSoon: false,
       toMake: false,
       notes: "",
+      recipeId: "",
     };
+    const recipeOptions = (recipes || [])
+      .filter((r) => r && r.id && !r.menuOnly)
+      .sort((a, b) => String(a.title || "").localeCompare(String(b.title || ""), undefined, { sensitivity: "base" }));
 
     return `
       <form id="pantry-item-form" class="inline-editor-card">
@@ -255,6 +266,21 @@
           <label class="field-label">
             <span>Notes</span>
             <input type="text" id="pf-notes" class="field-input" value="${escapeHtml(val.notes)}" placeholder="Optional note…" />
+          </label>
+        </div>
+
+        <div style="margin-top:0.75rem;">
+          <label class="field-label">
+            <span>Linked Recipe <span class="field-opt">(optional — e.g. link Taco Seasoning to its recipe so the stock pop-up can jump straight to making it)</span></span>
+            <select id="pf-recipe" class="field-input">
+              <option value="">None</option>
+              ${recipeOptions
+                .map(
+                  (r) =>
+                    `<option value="${escapeHtml(r.id)}" ${val.recipeId === r.id ? "selected" : ""}>${escapeHtml(r.title)}</option>`
+                )
+                .join("")}
+            </select>
           </label>
         </div>
 
@@ -347,6 +373,7 @@
         useSoon: stage.querySelector("#pf-use-soon").checked,
         toMake: stage.querySelector("#pf-to-make").checked,
         notes: stage.querySelector("#pf-notes").value.trim(),
+        recipeId: stage.querySelector("#pf-recipe")?.value || "",
       };
       uiState.showForm = false;
       uiState.editingId = null;

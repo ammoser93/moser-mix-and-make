@@ -217,13 +217,6 @@
     const hasMeta = Boolean(meta.prepTime || meta.cookTime || meta.yield || meta.sourceName || meta.sourceUrl);
     const ingGroups = r.ingredientGroups?.length ? r.ingredientGroups : [{ label: "", items: [] }];
     const instGroups = r.instructionGroups?.length ? r.instructionGroups : [{ label: "", steps: [] }];
-    const knownSources = [
-      ...new Set(
-        (existingRecipes || [])
-          .map((item) => String(item?.meta?.sourceName || "").trim())
-          .filter(Boolean)
-      ),
-    ].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
 
     return `
       <div class="editor-sticky-bar">
@@ -353,7 +346,7 @@
             <h2 class="recipe-section-title" style="margin:0; border:0; padding:0;">Instructions</h2>
             <button type="button" class="btn btn--ghost btn--sm" id="rf-add-inst-group">+ Add Instruction Section</button>
           </div>
-          <p class="field-hint">One step per line. Start a line with <code>- </code> or two spaces to nest it as a sub-step. Type <code>@</code> to link another recipe.</p>
+          <p class="field-hint">One step per line. Start a line with <code>- </code> or two spaces to nest it as a sub-step. Type <code>@</code> to link a recipe or <code>#</code> for a pantry item.</p>
           <div id="rf-inst-groups" class="group-stack">
             ${instGroups.map((g, idx) => renderInstructionGroupEditor(g, idx, instGroups.length > 1)).join("")}
           </div>
@@ -362,7 +355,7 @@
         <!-- Notes -->
         <div class="form-section" id="rf-notes-section" ${r.menuOnly ? "hidden" : ""}>
           <label class="field-label">
-            <span>Notes &amp; Tips <span class="field-opt">(optional · type <code>@</code> to link another recipe)</span></span>
+            <span>Notes &amp; Tips <span class="field-opt">(optional · type <code>@</code> for a recipe or <code>#</code> for pantry)</span></span>
             <textarea id="rf-notes" class="field-textarea" rows="4" data-mention-enabled placeholder="Variations, storage tips, or notes for next time…">${escapeHtml(r.notes)}</textarea>
           </label>
         </div>
@@ -385,13 +378,30 @@
             </label>
           </div>
           <div class="form-grid-3" style="margin-top:0.75rem;">
-            <label class="field-label">
-              <span>Source Name</span>
-              <input type="text" id="rf-source-name" class="field-input" list="rf-source-list" value="${escapeHtml(meta.sourceName)}" placeholder="Pick an existing source or type a new one…" />
-              <datalist id="rf-source-list">
-                ${knownSources.map((src) => `<option value="${escapeHtml(src)}"></option>`).join("")}
-              </datalist>
-            </label>
+            <div class="field-label">
+              <label for="rf-source-name"><span>Source Name</span></label>
+              <div class="tag-picker tag-picker--single" id="rf-source-picker">
+                <input
+                  type="text"
+                  id="rf-source-name"
+                  class="tag-picker__input"
+                  value="${escapeHtml(meta.sourceName)}"
+                  placeholder="Pick or type a source…"
+                  autocomplete="off"
+                  aria-autocomplete="list"
+                  aria-controls="rf-source-menu"
+                />
+                <button
+                  type="button"
+                  class="tag-picker__clear"
+                  id="rf-source-clear"
+                  aria-label="Clear source"
+                  title="Clear source"
+                  ${meta.sourceName ? "" : "hidden"}
+                >×</button>
+                <div class="tag-picker__menu" id="rf-source-menu" role="listbox" hidden></div>
+              </div>
+            </div>
             <label class="field-label">
               <span>Source URL</span>
               <input type="url" id="rf-source-url" class="field-input" value="${escapeHtml(meta.sourceUrl)}" placeholder="https://…" />
@@ -440,7 +450,7 @@
           rows="6"
           data-group-items
           data-mention-enabled
-          placeholder="One ingredient per line (type @ to link another recipe)&#10;e.g. 2 cups (285g) all-purpose flour"
+          placeholder="One ingredient per line (type @ for recipe or # for pantry)&#10;e.g. 1 lb #Ground Beef"
         >${escapeHtml(itemsText)}</textarea>
       </div>
     `;
@@ -465,17 +475,17 @@
           rows="7"
           data-group-steps
           data-mention-enabled
-          placeholder="One step per line (type @ to link another recipe)&#10;1. Mix dry ingredients&#10;2. At the same time:&#10;  - Boil pasta&#10;  - Brown beef"
+          placeholder="One step per line (type @ for recipe or # for pantry)&#10;1. Mix dry ingredients&#10;2. At the same time:&#10;  - Boil pasta&#10;  - Brown beef"
         >${escapeHtml(stepsText)}</textarea>
       </div>
     `;
   }
 
-  function bindRecipeForm(stage, { recipe, isEdit, masterTags, existingRecipes, onSaved, onDeleted }) {
+  function bindRecipeForm(stage, { recipe, isEdit, masterTags, existingRecipes, pantry, onSaved, onDeleted }) {
     const form = stage.querySelector("#recipe-editor-form");
     if (!form) return { isDirty: () => false, markClean: () => {}, cleanup: () => {} };
 
-    /* --- Unsaved Changes Guard & @Recipe Mention Picker --- */
+    /* --- Unsaved Changes Guard & @Recipe / #Pantry Mention Picker --- */
     let dirty = false;
     const markDirty = () => {
       dirty = true;
@@ -483,6 +493,7 @@
     const mentionPicker = window.MoserMentions
       ? window.MoserMentions.attachMentionPicker(stage, {
           getRecipes: () => existingRecipes || [],
+          getPantry: () => pantry || [],
           excludeRecipeId: recipe?.id || null,
           onInserted: markDirty,
         })
@@ -570,13 +581,42 @@
     fwTypeSelect?.addEventListener("change", syncFrameworkLockUI);
     syncMenuOnlyUI();
 
-    /* --- Tag-Chip Autocomplete --- */
+    /* --- Tag-Chip Autocomplete & Source Autocomplete (Unified Dropdown) --- */
     const selectedTags = [...(recipe?.tags || [])];
     const allSuggestions = [...new Set([...(masterTags || []), ...selectedTags])];
     const chipsEl = stage.querySelector("#rf-tag-chips");
     const tagInput = stage.querySelector("#rf-tag-input");
     const tagMenu = stage.querySelector("#rf-tag-menu");
     const tagPicker = stage.querySelector("#rf-tag-picker");
+
+    const knownSources = [
+      ...new Set(
+        (existingRecipes || [])
+          .map((item) => String(item?.meta?.sourceName || "").trim())
+          .filter(Boolean)
+      ),
+    ].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+    const sourcePicker = stage.querySelector("#rf-source-picker");
+    const sourceInput = stage.querySelector("#rf-source-name");
+    const sourceClear = stage.querySelector("#rf-source-clear");
+    const sourceMenu = stage.querySelector("#rf-source-menu");
+
+    function positionPickerMenu(pickerEl, menuEl) {
+      if (!pickerEl || !menuEl || typeof window === "undefined") return;
+      const rect = pickerEl.getBoundingClientRect();
+      const spaceBelow = (window.innerHeight || 800) - rect.bottom;
+      menuEl.classList.toggle("is-up", spaceBelow < 190 && rect.top > spaceBelow);
+    }
+
+    function closeTagMenu(blurInput = false) {
+      if (tagMenu) tagMenu.hidden = true;
+      if (blurInput && tagInput) tagInput.blur();
+    }
+
+    function closeSourceMenu(blurInput = false) {
+      if (sourceMenu) sourceMenu.hidden = true;
+      if (blurInput && sourceInput) sourceInput.blur();
+    }
 
     function renderChips() {
       chipsEl.innerHTML = selectedTags
@@ -615,12 +655,12 @@
       const exactExists = allSuggestions.some((t) => t.toLowerCase() === q);
 
       if (!matches.length && (!q || exactExists)) {
-        tagMenu.hidden = true;
+        closeTagMenu(false);
         return;
       }
 
       const itemsHtml = matches
-        .slice(0, 10)
+        .slice(0, 12)
         .map(
           (t) => `
           <button type="button" class="tag-picker__option" role="option" data-pick-tag="${escapeHtml(t)}">
@@ -636,24 +676,89 @@
              </button>`
           : "";
 
-      tagMenu.innerHTML = itemsHtml + createHtml;
+      tagMenu.innerHTML =
+        `<div class="tag-picker__menu-head"><span>Tags</span><button type="button" class="tag-picker__close" data-close-tag-menu>Done</button></div>` +
+        `<div class="tag-picker__menu-list">${itemsHtml}${createHtml}</div>`;
+      positionPickerMenu(tagPicker, tagMenu);
       tagMenu.hidden = false;
+    }
+
+    function syncSourceClear() {
+      if (sourceClear && sourceInput) {
+        sourceClear.hidden = !sourceInput.value.trim();
+      }
+    }
+
+    function renderSourceDropdown() {
+      if (!sourceInput || !sourceMenu) return;
+      const rawVal = sourceInput.value.trim();
+      const q = rawVal.toLowerCase();
+      const matches = knownSources.filter((s) => !q || s.toLowerCase().includes(q));
+      const exactExists = knownSources.some((s) => s.toLowerCase() === q);
+
+      if (!matches.length && (!q || exactExists)) {
+        closeSourceMenu(false);
+        return;
+      }
+
+      const itemsHtml = matches
+        .map(
+          (s) => `
+          <button type="button" class="tag-picker__option ${s.toLowerCase() === q ? "is-selected" : ""}" role="option" data-pick-source="${escapeHtml(s)}">
+            ${escapeHtml(s)}
+          </button>`
+        )
+        .join("");
+
+      const createHtml =
+        rawVal && !exactExists
+          ? `<button type="button" class="tag-picker__option tag-picker__option--create" role="option" data-pick-source="${escapeHtml(rawVal)}">
+               + Use source "<strong>${escapeHtml(rawVal)}</strong>"
+             </button>`
+          : "";
+
+      sourceMenu.innerHTML =
+        `<div class="tag-picker__menu-head"><span>Sources</span><button type="button" class="tag-picker__close" data-close-source-menu>Done</button></div>` +
+        `<div class="tag-picker__menu-list">${itemsHtml}${createHtml}</div>`;
+      positionPickerMenu(sourcePicker, sourceMenu);
+      sourceMenu.hidden = false;
+    }
+
+    function selectSource(val) {
+      if (!sourceInput) return;
+      const clean = String(val || "").trim();
+      sourceInput.value = clean;
+      if (clean && !knownSources.some((s) => s.toLowerCase() === clean.toLowerCase())) {
+        knownSources.push(clean);
+        knownSources.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+      }
+      syncSourceClear();
+      markDirty();
+      closeSourceMenu(true);
     }
 
     chipsEl.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-remove-tag]");
       if (!btn) return;
+      e.stopPropagation();
       const idx = selectedTags.indexOf(btn.dataset.removeTag);
       if (idx >= 0) {
         selectedTags.splice(idx, 1);
         markDirty();
       }
       renderChips();
-      renderTagDropdown();
+      if (!tagMenu.hidden) renderTagDropdown();
     });
 
-    tagPicker.addEventListener("click", () => tagInput.focus());
-    tagInput.addEventListener("focus", renderTagDropdown);
+    tagPicker.addEventListener("click", (e) => {
+      if (e.target.closest(".tag-picker__menu") || e.target.closest("[data-remove-tag]")) return;
+      tagInput.focus();
+      renderTagDropdown();
+    });
+    tagInput.addEventListener("focus", () => {
+      closeSourceMenu(false);
+      renderTagDropdown();
+    });
     tagInput.addEventListener("input", renderTagDropdown);
     tagInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === ",") {
@@ -664,24 +769,75 @@
         renderChips();
         renderTagDropdown();
       } else if (e.key === "Escape") {
-        tagMenu.hidden = true;
+        closeTagMenu(true);
       }
     });
 
     tagMenu.addEventListener("mousedown", (e) => {
+      const closeBtn = e.target.closest("[data-close-tag-menu]");
+      if (closeBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeTagMenu(true);
+        return;
+      }
       const opt = e.target.closest("[data-pick-tag]");
       if (!opt) return;
       e.preventDefault();
       addTag(opt.dataset.pickTag);
     });
 
-    document.addEventListener(
-      "click",
-      (e) => {
-        if (!tagPicker.contains(e.target)) tagMenu.hidden = true;
-      },
-      { passive: true }
-    );
+    if (sourcePicker && sourceInput && sourceMenu) {
+      sourcePicker.addEventListener("click", (e) => {
+        if (e.target.closest(".tag-picker__menu") || e.target.closest("#rf-source-clear")) return;
+        sourceInput.focus();
+        renderSourceDropdown();
+      });
+      sourceInput.addEventListener("focus", () => {
+        closeTagMenu(false);
+        renderSourceDropdown();
+      });
+      sourceInput.addEventListener("input", () => {
+        syncSourceClear();
+        renderSourceDropdown();
+      });
+      sourceInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          selectSource(sourceInput.value);
+        } else if (e.key === "Escape") {
+          closeSourceMenu(true);
+        }
+      });
+      sourceClear?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        sourceInput.value = "";
+        syncSourceClear();
+        markDirty();
+        closeSourceMenu(false);
+      });
+      sourceMenu.addEventListener("mousedown", (e) => {
+        const closeBtn = e.target.closest("[data-close-source-menu]");
+        if (closeBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          closeSourceMenu(true);
+          return;
+        }
+        const opt = e.target.closest("[data-pick-source]");
+        if (!opt) return;
+        e.preventDefault();
+        selectSource(opt.dataset.pickSource);
+      });
+      syncSourceClear();
+    }
+
+    const onDocPointerDown = (e) => {
+      if (tagPicker && !tagPicker.contains(e.target)) closeTagMenu(false);
+      if (sourcePicker && !sourcePicker.contains(e.target)) closeSourceMenu(false);
+    };
+    document.addEventListener("pointerdown", onDocPointerDown, { passive: true });
 
     renderChips();
 
@@ -904,6 +1060,7 @@
         const saved = await window.MoserDB.saveRecipe(payload);
         dirty = false;
         mentionPicker.cleanup();
+        document.removeEventListener("pointerdown", onDocPointerDown);
         window.removeEventListener("beforeunload", onBeforeUnload);
         onSaved(saved);
       } catch (err) {
@@ -923,6 +1080,7 @@
         await window.MoserDB.deleteRecipe(recipe.id);
         dirty = false;
         mentionPicker.cleanup();
+        document.removeEventListener("pointerdown", onDocPointerDown);
         window.removeEventListener("beforeunload", onBeforeUnload);
         onDeleted(recipe.id);
       } catch (err) {
@@ -938,6 +1096,7 @@
       cleanup: () => {
         dirty = false;
         mentionPicker.cleanup();
+        document.removeEventListener("pointerdown", onDocPointerDown);
         window.removeEventListener("beforeunload", onBeforeUnload);
       },
     };

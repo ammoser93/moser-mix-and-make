@@ -254,7 +254,7 @@ Firebase Google Sign-In requires `http://localhost` (it will not run on `file://
 
 This repository uses **GitHub Pages direct branch deploy** from `main` (zero `.github/workflows/*.yml` CI/CD pipelines needed).
 
-1. **Bump `CACHE_NAME` in `sw.js`** whenever you modify any cached `.js`, `.css`, `.html`, or `README.md` file (e.g., `v34` → `v35`) so installed PWAs refresh cleanly on next open.
+1. **Bump `CACHE_NAME` in `sw.js` and `version` / `updatedAt` in `js/version.js`** whenever you modify any cached `.js`, `.css`, `.html`, or `README.md` file so installed PWAs refresh cleanly on next open (or when tapping **`Update`** in the footer).
 2. **Syntax-check modified JS** if desired (`node --check js/app.js`).
 3. **Commit & push to `main`:**
    ```bash
@@ -262,7 +262,7 @@ This repository uses **GitHub Pages direct branch deploy** from `main` (zero `.g
    git commit -m "Describe your update"
    git push origin main
    ```
-4. GitHub Pages automatically publishes within ~30–60 seconds and regenerates `version.json` (Jekyll build timestamp), which updates the build link in the app footer.
+4. GitHub Pages automatically publishes within ~30–60 seconds and regenerates `version.json` (linking the footer version pill to the exact commit). On phones, tap **`Update`** in the quiet footer at any time for an offline-safe cache-busting refresh.
 
 ---
 

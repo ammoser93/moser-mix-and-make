@@ -356,9 +356,22 @@
       "serviceWorker" in navigator &&
       (window.location.protocol === "https:" || window.location.protocol === "http:")
     ) {
-      navigator.serviceWorker.register("./sw.js").catch(() => {
-        /* ignore registration errors in local dev */
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let reloadingForUpdate = false;
+
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!hadController || reloadingForUpdate) return;
+        if (activeEditorGuard && activeEditorGuard.isDirty()) return;
+        reloadingForUpdate = true;
+        window.location.reload();
       });
+
+      navigator.serviceWorker
+        .register("./sw.js", { updateViaCache: "none" })
+        .then((reg) => reg.update().catch(() => {}))
+        .catch(() => {
+          /* ignore registration errors in local dev */
+        });
     }
 
     const wrap = document.getElementById("pwa-install-wrap");
@@ -427,10 +440,10 @@
       }
       if (footerStatus) {
         footerStatus.textContent = canEdit()
-          ? "Moser Mix & Make · Editor Mode (Synced)"
+          ? "Editor · Synced"
           : isLive()
-          ? "Moser Mix & Make · Read-Only"
-          : "Moser Mix & Make · Offline Preview";
+          ? "Read-Only"
+          : "Offline";
       }
       if (signedOutView) signedOutView.hidden = true;
       if (signedInView) signedInView.hidden = false;
@@ -450,9 +463,7 @@
         trigger.textContent = "Sign in";
       }
       if (footerStatus) {
-        footerStatus.textContent = isLive()
-          ? "Moser Mix & Make · Read-Only"
-          : "Moser Mix & Make · Preview Mode";
+        footerStatus.textContent = isLive() ? "Read-Only" : "Preview";
       }
       if (signedOutView) signedOutView.hidden = false;
       if (signedInView) signedInView.hidden = true;
@@ -2593,37 +2604,139 @@
     restoreScrollForRoute(state.route);
   }
 
+  let toastTimer = null;
+  function showAppToast(message, durationMs = 2600) {
+    const el = document.getElementById("app-toast");
+    if (!el || !message) return;
+    el.textContent = message;
+    el.hidden = false;
+    el.classList.add("is-visible");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.classList.remove("is-visible");
+      setTimeout(() => {
+        if (!el.classList.contains("is-visible")) el.hidden = true;
+      }, 180);
+    }, durationMs);
+  }
+
+  function getBuildInfo() {
+    const info = window.MOSER_BUILD_INFO || {};
+    return {
+      version: String(info.version || "v1.0").trim(),
+      updatedAt: String(info.updatedAt || "").trim(),
+      notes: String(info.notes || "").trim(),
+    };
+  }
+
+  function checkPostUpdateToast() {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("updated")) {
+      url.searchParams.delete("updated");
+      const cleanUrl = url.pathname + url.search + url.hash;
+      window.history.replaceState({}, "", cleanUrl);
+    }
+
+    let prevVersion = null;
+    try {
+      prevVersion = sessionStorage.getItem("moser_prev_version");
+      if (prevVersion) sessionStorage.removeItem("moser_prev_version");
+    } catch {
+      /* ignore */
+    }
+    if (!prevVersion) return;
+
+    const current = getBuildInfo().version;
+    if (prevVersion !== current) {
+      showAppToast(`Updated to ${current}!`);
+    } else {
+      showAppToast(`Up to date (${current})`);
+    }
+  }
+
+  function initFooterUpdateButton() {
+    const btn = document.getElementById("footer-update-btn");
+    const labelEl = document.getElementById("footer-update-label");
+    if (!btn || !labelEl) return;
+
+    btn.addEventListener("click", async () => {
+      if (activeEditorGuard && activeEditorGuard.isDirty()) {
+        if (!window.confirm("You have unsaved recipe changes. Reload to check for updates anyway?")) {
+          return;
+        }
+      }
+
+      btn.disabled = true;
+      btn.classList.add("is-busy");
+      labelEl.textContent = "Checking…";
+
+      try {
+        const probe = await fetch(`./js/version.js?t=${Date.now()}`, { cache: "no-store" });
+        if (!probe.ok) throw new Error("Offline");
+        await probe.text();
+      } catch {
+        btn.classList.remove("is-busy");
+        labelEl.textContent = "Offline";
+        showAppToast("Offline — using saved app");
+        setTimeout(() => {
+          labelEl.textContent = "Update";
+          btn.disabled = false;
+        }, 2000);
+        return;
+      }
+
+      labelEl.textContent = "Updating…";
+      try {
+        sessionStorage.setItem("moser_prev_version", getBuildInfo().version);
+      } catch {
+        /* ignore */
+      }
+
+      try {
+        if ("caches" in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        if ("serviceWorker" in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        }
+      } catch {
+        /* proceed to cache-busted reload */
+      }
+
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set("updated", String(Date.now()));
+      window.location.replace(nextUrl.toString());
+    });
+  }
+
   async function initBuildVersion() {
     const el = document.getElementById("footer-version");
     if (!el) return;
+    const build = getBuildInfo();
+    el.textContent = build.updatedAt ? `${build.version} · ${build.updatedAt}` : build.version;
+    if (build.notes) el.title = `${build.version} — ${build.notes}`;
+
     try {
       const res = await fetch("./version.json", { cache: "no-store" });
       if (!res.ok) return;
       const info = await res.json();
       if (!info?.sha || info.sha.includes("{{")) return;
 
-      let label = info.sha;
-      let dt = null;
-      if (info.deployedAt && !info.deployedAt.includes("{{")) {
-        const parsed = new Date(info.deployedAt);
-        if (!Number.isNaN(parsed.getTime())) {
-          dt = parsed;
-          const datePart = `${dt.getMonth() + 1}/${dt.getDate()}`;
-          const timePart = dt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-          label = `${datePart} ${timePart} · ${info.sha}`;
-        }
-      }
-
-      el.textContent = label;
       if (info.fullSha && info.repoUrl && !info.fullSha.includes("{{")) {
         el.href = `${info.repoUrl}/commit/${info.fullSha}`;
       }
-      const parts = [];
-      if (info.message) parts.push(info.message);
-      if (dt) parts.push(`Deployed ${dt.toLocaleString()}`);
-      if (parts.length) el.title = parts.join(" — ");
+      const parts = [build.version];
+      if (build.notes) parts.push(build.notes);
+      parts.push(`Commit ${info.sha}`);
+      if (info.deployedAt && !info.deployedAt.includes("{{")) {
+        const dt = new Date(info.deployedAt);
+        if (!Number.isNaN(dt.getTime())) parts.push(`Deployed ${dt.toLocaleString()}`);
+      }
+      el.title = parts.join(" — ");
     } catch {
-      /* ignore when opened directly via file:// or unrendered local front matter */
+      /* ignore when opened locally or unrendered Jekyll front matter */
     }
   }
 
@@ -2633,6 +2746,8 @@
     initPantryStockModal();
     initPWA();
     initBuildVersion();
+    initFooterUpdateButton();
+    checkPostUpdateToast();
     initAuth();
     handleRouteChange();
     window.addEventListener("hashchange", handleRouteChange);

@@ -127,14 +127,19 @@
     <!-- Main Content Stage -->
     <main id="reader-stage" class="reader-stage" aria-live="polite"></main>
 
-    <!-- Quiet Footer -->
-    <footer class="reader-footer">
+    <!-- Quiet One-Line Footer -->
+    <footer class="reader-footer" aria-label="App status, version, and updates">
       <div class="reader-footer__inner">
-        <span id="footer-section">Home</span>
+        <span id="footer-sync-status" class="footer-status">Preview</span>
         <span class="reader-footer__meta">
-          <span id="footer-sync-status">Moser Mix &amp; Make · Preview Mode</span>
-          <span class="footer-sep" aria-hidden="true">·</span>
-          <a id="footer-version" class="footer-version" href="https://github.com/ammoser93/moser-mix-and-make" target="_blank" rel="noopener noreferrer" title="Deployed build version">local</a>
+          <a id="footer-version" class="footer-version" href="https://github.com/ammoser93/moser-mix-and-make" target="_blank" rel="noopener noreferrer" title="App version">v1.0</a>
+          <button type="button" id="footer-update-btn" class="footer-update-btn" title="Check for and load the latest version">
+            <svg class="footer-update-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <polyline points="21 3 21 9 15 9" />
+            </svg>
+            <span id="footer-update-label">Update</span>
+          </button>
         </span>
       </div>
     </footer>
@@ -228,11 +233,15 @@
       </div>
     </div>
 
+    <!-- Quiet App Toast -->
+    <div id="app-toast" class="app-toast" role="status" aria-live="polite" hidden></div>
+
     <!-- Firebase Compat SDK (App, Auth, Firestore) -->
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
+    <script src="js/version.js"></script>
     <script src="js/firebase-config.js"></script>
     <script src="js/db.js"></script>
     <script src="js/sample-data.js"></script>

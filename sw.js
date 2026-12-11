@@ -1,10 +1,10 @@
 /* ==========================================================================
    Moser Mix & Make — Service Worker
    Enables Chrome/Safari PWA installability and offline fallback while
-   keeping updates fresh (network-first for app shell files).
+   keeping updates fresh (network-first with no-cache for app shell files).
    ========================================================================== */
 
-const CACHE_NAME = "moser-mix-and-make-v51";
+const CACHE_NAME = "moser-mix-and-make-v52";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -13,6 +13,7 @@ const APP_SHELL = [
   "./version.json",
   "./css/tokens.css",
   "./css/styles.css",
+  "./js/version.js",
   "./js/firebase-config.js",
   "./js/db.js",
   "./js/sample-data.js",
@@ -33,20 +34,26 @@ const APP_SHELL = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(APP_SHELL.map((url) => new Request(url, { cache: "no-cache" }))))
+      .then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
-      )
-    )
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("fetch", (event) => {
@@ -56,11 +63,11 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first so fresh updates appear immediately, falling back to cache offline
+  // Network-first with no-cache so fresh updates appear immediately, falling back to cache offline
   event.respondWith(
-    fetch(request)
+    fetch(request, { cache: "no-cache" })
       .then((response) => {
-        if (response && response.ok) {
+        if (response && response.ok && response.type === "basic") {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
         }

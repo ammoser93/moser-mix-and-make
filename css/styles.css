@@ -739,6 +739,8 @@ button {
   justify-content: space-between;
   gap: 0.85rem;
   margin-bottom: 1.5rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .toolbar__controls {
@@ -747,6 +749,8 @@ button {
   align-items: center;
   gap: 0.6rem;
   flex: 1 1 320px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .sort-select {
@@ -3708,6 +3712,8 @@ button {
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
     padding-bottom: 2px;
   }
 

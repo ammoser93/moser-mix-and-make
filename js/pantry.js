@@ -98,8 +98,8 @@
 
       ${showTopForm ? renderItemForm(editingItem, recipes) : ""}
 
-      <div class="toolbar">
-        <div class="toolbar__controls">
+      <div class="toolbar toolbar--recipes">
+        <div class="toolbar__top">
           <input
             type="search"
             id="pantry-search"
@@ -108,16 +108,17 @@
             value="${escapeHtml(uiState.search || "")}"
             aria-label="Search pantry items"
           />
-          <div class="pill-bar pill-bar--scroll" role="group" aria-label="Filter by location">
-            ${["All", ...LOCATIONS]
-              .map(
-                (loc) => `
-              <button type="button" class="pill ${uiState.location === loc ? "is-active" : ""}" data-pantry-loc="${loc}" ${loc === "FD" ? 'title="Freeze-Dried"' : ""}>
-                ${loc}
-              </button>`
-              )
-              .join("")}
-          </div>
+        </div>
+
+        <div class="pill-bar pill-bar--scroll" role="group" aria-label="Filter by location">
+          ${["All", ...LOCATIONS]
+            .map(
+              (loc) => `
+            <button type="button" class="pill ${uiState.location === loc ? "is-active" : ""}" data-pantry-loc="${loc}" ${loc === "FD" ? 'title="Freeze-Dried"' : ""}>
+              ${loc}
+            </button>`
+            )
+            .join("")}
         </div>
 
         <div class="pill-bar pill-bar--scroll" role="group" aria-label="Quick status flags">

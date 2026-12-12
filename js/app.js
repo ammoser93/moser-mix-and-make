@@ -720,6 +720,14 @@
     return String(str || "");
   }
 
+  function derivePantryStatus(qty) {
+    if (window.MoserDB?.derivePantryStatus) return window.MoserDB.derivePantryStatus(qty);
+    const n = Number(qty);
+    if (!Number.isFinite(n) || n <= 0) return "out";
+    if (n <= 1) return "low";
+    return "ok";
+  }
+
   function formatPantryQty(qty) {
     const n = Number(qty);
     if (!Number.isFinite(n)) return "0";
@@ -769,9 +777,10 @@
       return;
     }
 
-    const stockState = window.MoserMentions ? window.MoserMentions.getPantryStockState(item) : item.status || "ok";
+    const derivedStatus = derivePantryStatus(item.qty);
+    const stockState = window.MoserMentions ? window.MoserMentions.getPantryStockState(item) : derivedStatus;
     const statusLabels = { ok: "In Stock", low: "Low", out: "Out" };
-    const statusLabel = statusLabels[item.status] || "In Stock";
+    const statusLabel = statusLabels[derivedStatus] || "In Stock";
     const linkedRecipe = item.recipeId ? state.recipes.find((r) => r.id === item.recipeId) : null;
     const editable = canEdit();
 
@@ -808,7 +817,6 @@
       ${
         editable
           ? `<div class="pantry-modal__quick-actions">
-               <button type="button" class="status-btn status-btn--${escapeHtml(item.status || "ok")}" data-pm-cycle-status title="Cycle stock status">Status: ${escapeHtml(statusLabel)}</button>
                <button type="button" class="flag-pill ${item.useSoon ? "flag-pill--warn is-on" : ""}" data-pm-flag="useSoon">Use Soon</button>
                <button type="button" class="flag-pill ${item.toMake ? "flag-pill--accent is-on" : ""}" data-pm-flag="toMake">To Make</button>
              </div>`
@@ -847,18 +855,7 @@
       if (qtyBtn && item && canEdit()) {
         const delta = Number(qtyBtn.dataset.pmQty);
         const nextQty = Math.max(0, Number(((Number(item.qty) || 0) + delta).toFixed(2)));
-        let nextStatus = item.status;
-        if (nextQty === 0) nextStatus = "out";
-        else if (item.qty === 0 && nextQty > 0) nextStatus = "ok";
-        savePantryItemLive({ ...item, qty: nextQty, status: nextStatus });
-        return;
-      }
-
-      const statusBtn = e.target.closest("[data-pm-cycle-status]");
-      if (statusBtn && item && canEdit()) {
-        const order = ["ok", "low", "out"];
-        const next = order[(order.indexOf(item.status) + 1) % order.length];
-        savePantryItemLive({ ...item, status: next });
+        savePantryItemLive({ ...item, qty: nextQty, status: derivePantryStatus(nextQty) });
         return;
       }
 
@@ -1270,7 +1267,7 @@
   function renderHomeView() {
     const fullRecipes = state.recipes.filter((r) => !r.menuOnly);
     const recipesCount = fullRecipes.length;
-    const lowCount = state.pantry.filter((p) => p.status !== "ok").length;
+    const lowCount = state.pantry.filter((p) => derivePantryStatus(p.qty) !== "ok").length;
     const picksCount = state.weeklyPicks.size;
     const firstRecipe = fullRecipes[0] || state.recipes[0];
 
@@ -1378,7 +1375,7 @@
           <a class="eink-card eink-card--interactive" href="#pantry">
             <span class="eink-card__meta">Pantry Snapshot</span>
             <h3 class="eink-card__title">${lowCount} Items Running Low or Out</h3>
-            <p class="eink-card__body">Tap any status badge to cycle between In Stock, Running Low, and Out.</p>
+            <p class="eink-card__body">Use − / + to track quantities — status updates automatically (0 Out, 1 Low, 2+ In Stock).</p>
           </a>
         </div>
       </section>

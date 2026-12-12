@@ -502,6 +502,13 @@
      Pantry & Freezer (pantry/{itemId})
      ------------------------------------------------------------------------ */
 
+  function derivePantryStatus(qty) {
+    const n = Number(qty);
+    if (!Number.isFinite(n) || n <= 0) return "out";
+    if (n <= 1) return "low";
+    return "ok";
+  }
+
   function normalizePantryItem(docId, data) {
     const raw = data || {};
     const numQty = typeof raw.qty === "number" && Number.isFinite(raw.qty)
@@ -509,13 +516,14 @@
       : Number.isFinite(parseFloat(raw.qty))
       ? parseFloat(raw.qty)
       : 0;
+    const clampedQty = Math.max(0, numQty);
     return {
       id: docId || raw.id || slugify(raw.name),
       name: String(raw.name || "").trim(),
       location: String(raw.location || "Pantry").trim(),
-      qty: numQty,
+      qty: clampedQty,
       unit: String(raw.unit || "").trim(),
-      status: ["ok", "low", "out"].includes(raw.status) ? raw.status : numQty > 0 ? "ok" : "out",
+      status: derivePantryStatus(clampedQty),
       useSoon: Boolean(raw.useSoon),
       toMake: Boolean(raw.toMake),
       notes: String(raw.notes || "").trim(),
@@ -709,6 +717,7 @@
     subscribeWeeklyMenu,
     saveWeeklyMenu,
     subscribePantry,
+    derivePantryStatus,
     savePantryItem,
     deletePantryItem,
     batchImportPantry,

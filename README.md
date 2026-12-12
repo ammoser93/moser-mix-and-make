@@ -80,7 +80,7 @@ Tracks everything stocked across your kitchen so weekly meal planning and grocer
 - **Quick Filters:** Filter instantly by **`Use Soon`**, **`To Make`**, or **`Low / Out`**.
 - **Fast Kitchen Controls (Editors):**
   - **`− / +` Quantity Steppers** to bump counts with one tap.
-  - **1-Tap Status Cycling:** Tap any item's status pill to cycle between **`In Stock`**, **`Running Low`**, and **`Out`**.
+  - **Automatic Stock Status:** Status updates automatically from quantity (**`0` = Out**, **`<= 1` = Low**, **`> 1` = In Stock**), keeping Pantry rows, the Stock Pop-Up, and `#pantry` recipe link colors always in sync.
   - **1-Tap Flags:** Toggle **`Use Soon`** (highlights ingredients to prioritize in this week's menu) and **`To Make`** (restock reminder for homemade staples like broth, mixes, or bread).
   - **Inline Editor, Linked Recipe & JSON Import:** Add, edit, or delete items inline, optionally link a Pantry item to its homemade recipe (e.g., *Taco Seasoning* → *Taco Seasoning* recipe, surfacing a **`View Recipe →`** button inside the Stock Pop-Up and a tappable stock chip on the recipe page), or bulk-import pantry items from a JSON file.
 

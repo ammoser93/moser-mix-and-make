@@ -24,11 +24,18 @@
     return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2)));
   }
 
+  function deriveStatus(qty) {
+    const n = Number(qty);
+    if (!Number.isFinite(n) || n <= 0) return "out";
+    if (n <= 1) return "low";
+    return "ok";
+  }
+
   function renderView({ items, recipes = [], uiState, canEdit, isLive }) {
     const recipeById = new Map((recipes || []).map((r) => [r.id, r]));
     const useSoonCount = items.filter((i) => i.useSoon).length;
     const toMakeCount = items.filter((i) => i.toMake).length;
-    const lowOutCount = items.filter((i) => i.status !== "ok").length;
+    const lowOutCount = items.filter((i) => deriveStatus(i.qty) !== "ok").length;
 
     const q = (uiState.search || "").trim().toLowerCase();
     const filtered = items
@@ -36,7 +43,7 @@
         if (uiState.location !== "All" && item.location !== uiState.location) return false;
         if (uiState.flag === "useSoon" && !item.useSoon) return false;
         if (uiState.flag === "toMake" && !item.toMake) return false;
-        if (uiState.flag === "lowOut" && item.status === "ok") return false;
+        if (uiState.flag === "lowOut" && deriveStatus(item.qty) === "ok") return false;
         if (q) {
           const extraLoc = item.location === "FD" ? "freeze dried freeze-dried" : "";
           const hay = `${item.name} ${item.unit} ${item.notes} ${item.location} ${extraLoc}`.toLowerCase();
@@ -135,7 +142,7 @@
                   if (uiState.showForm && canEdit && editingItem && String(item.id) === String(editingItem.id)) {
                     return renderItemForm(editingItem, recipes);
                   }
-                  const s = statusMeta[item.status] || statusMeta.ok;
+                  const s = statusMeta[deriveStatus(item.qty)] || statusMeta.ok;
                   const linkedRecipe = item.recipeId ? recipeById.get(item.recipeId) : null;
                   return `
                     <article class="pantry-row ${item.useSoon ? "pantry-row--use-soon" : ""}" data-item-id="${escapeHtml(item.id)}">
@@ -190,15 +197,12 @@
                           To Make
                         </button>
 
-                        <button
-                          type="button"
-                          class="status-btn ${s.cls}"
-                          data-cycle-status="${escapeHtml(item.id)}"
-                          ${canEdit ? "" : "disabled"}
-                          title="Cycle status"
+                        <span
+                          class="status-badge ${s.cls}"
+                          title="Auto-calculated from quantity (0 = Out, 1 = Low, 2+ = In Stock)"
                         >
                           ${s.label}
-                        </button>
+                        </span>
 
                         ${
                           canEdit
@@ -256,20 +260,12 @@
             </select>
           </label>
           <label class="field-label">
-            <span>Status</span>
-            <select id="pf-status" class="field-input">
-              <option value="ok" ${val.status === "ok" ? "selected" : ""}>In Stock</option>
-              <option value="low" ${val.status === "low" ? "selected" : ""}>Low</option>
-              <option value="out" ${val.status === "out" ? "selected" : ""}>Out</option>
-            </select>
+            <span>Quantity <span class="field-opt">(0 Out · 1 Low · 2+ In Stock)</span></span>
+            <input type="number" id="pf-qty" class="field-input" step="any" min="0" value="${formatQty(val.qty)}" />
           </label>
         </div>
 
-        <div class="form-grid-3" style="margin-top:0.75rem;">
-          <label class="field-label">
-            <span>Quantity</span>
-            <input type="number" id="pf-qty" class="field-input" step="any" min="0" value="${formatQty(val.qty)}" />
-          </label>
+        <div class="form-grid-2" style="margin-top:0.75rem;">
           <label class="field-label">
             <span>Unit / Pack Size</span>
             <input type="text" id="pf-unit" class="field-input" value="${escapeHtml(val.unit)}" placeholder="e.g. pint, quart, 2 lb, 8 oz" />
@@ -376,13 +372,14 @@
       const name = stage.querySelector("#pf-name").value.trim();
       if (!name) return;
       const qtyVal = parseFloat(stage.querySelector("#pf-qty").value);
+      const cleanQty = Number.isFinite(qtyVal) && qtyVal >= 0 ? qtyVal : 0;
       const item = {
         id: uiState.editingId || undefined,
         name,
         location: stage.querySelector("#pf-location").value,
-        qty: Number.isFinite(qtyVal) && qtyVal >= 0 ? qtyVal : 0,
+        qty: cleanQty,
         unit: stage.querySelector("#pf-unit").value.trim(),
-        status: stage.querySelector("#pf-status").value,
+        status: deriveStatus(cleanQty),
         useSoon: stage.querySelector("#pf-use-soon").checked,
         toMake: stage.querySelector("#pf-to-make").checked,
         notes: stage.querySelector("#pf-notes").value.trim(),
@@ -412,10 +409,7 @@
           const item = items.find((p) => String(p.id) === String(id));
           if (!item) return;
           const nextQty = Math.max(0, Number(((Number(item.qty) || 0) + delta).toFixed(2)));
-          let nextStatus = item.status;
-          if (nextQty === 0) nextStatus = "out";
-          else if (item.qty === 0 && nextQty > 0) nextStatus = "ok";
-          onSaveItem({ ...item, qty: nextQty, status: nextStatus });
+          onSaveItem({ ...item, qty: nextQty, status: deriveStatus(nextQty) });
         });
       });
 
@@ -427,18 +421,6 @@
           const item = items.find((p) => String(p.id) === String(id));
           if (!item) return;
           onSaveItem({ ...item, [field]: !item[field] });
-        });
-      });
-
-      // Cycle status ok -> low -> out -> ok
-      const order = ["ok", "low", "out"];
-      stage.querySelectorAll("[data-cycle-status]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const id = btn.dataset.cycleStatus;
-          const item = items.find((p) => String(p.id) === String(id));
-          if (!item) return;
-          const next = order[(order.indexOf(item.status) + 1) % order.length];
-          onSaveItem({ ...item, status: next });
         });
       });
 

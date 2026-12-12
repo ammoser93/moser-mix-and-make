@@ -30,8 +30,9 @@
 
   function getPantryStockState(item) {
     if (!item) return "missing";
-    if (item.status === "out" || Number(item.qty) === 0) return "out";
-    if (item.status === "low" || item.useSoon) return "low";
+    const qty = Number(item.qty);
+    if (!Number.isFinite(qty) || qty <= 0) return "out";
+    if (qty <= 1 || item.useSoon) return "low";
     return "ok";
   }
 

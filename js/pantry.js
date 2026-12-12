@@ -61,6 +61,10 @@
     const editingItem = uiState.editingId
       ? items.find((i) => String(i.id) === String(uiState.editingId)) || null
       : null;
+    const editingInFiltered = Boolean(
+      editingItem && filtered.some((i) => String(i.id) === String(editingItem.id))
+    );
+    const showTopForm = Boolean(uiState.showForm && canEdit && (!editingItem || !editingInFiltered));
 
     return `
       <header class="page-head page-head--row">
@@ -85,7 +89,7 @@
         }
       </header>
 
-      ${uiState.showForm && canEdit ? renderItemForm(editingItem, recipes) : ""}
+      ${showTopForm ? renderItemForm(editingItem, recipes) : ""}
 
       <div class="toolbar">
         <div class="toolbar__controls">
@@ -128,6 +132,9 @@
           filtered.length
             ? filtered
                 .map((item) => {
+                  if (uiState.showForm && canEdit && editingItem && String(item.id) === String(editingItem.id)) {
+                    return renderItemForm(editingItem, recipes);
+                  }
                   const s = statusMeta[item.status] || statusMeta.ok;
                   const linkedRecipe = item.recipeId ? recipeById.get(item.recipeId) : null;
                   return `
@@ -315,7 +322,7 @@
     if (search) {
       search.addEventListener("input", (e) => {
         uiState.search = e.target.value;
-        onRerender();
+        onRerender({ resetScroll: true });
         const next = document.getElementById("pantry-search");
         if (next) {
           next.focus();
@@ -327,21 +334,21 @@
     stage.querySelectorAll("[data-pantry-loc]").forEach((btn) => {
       btn.addEventListener("click", () => {
         uiState.location = btn.dataset.pantryLoc;
-        onRerender();
+        onRerender({ resetScroll: true });
       });
     });
 
     stage.querySelectorAll("[data-pantry-flag]").forEach((btn) => {
       btn.addEventListener("click", () => {
         uiState.flag = btn.dataset.pantryFlag;
-        onRerender();
+        onRerender({ resetScroll: true });
       });
     });
 
     stage.querySelector("#pantry-add-btn")?.addEventListener("click", () => {
       uiState.showForm = true;
       uiState.editingId = null;
-      onRerender();
+      onRerender({ resetScroll: true });
       document.getElementById("pf-name")?.focus();
     });
 
@@ -350,7 +357,9 @@
         uiState.showForm = true;
         uiState.editingId = btn.dataset.editPantry;
         onRerender();
-        document.getElementById("pf-name")?.focus();
+        const formEl = document.getElementById("pantry-item-form");
+        formEl?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        document.getElementById("pf-name")?.focus({ preventScroll: true });
       });
     });
 

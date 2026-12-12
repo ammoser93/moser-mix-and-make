@@ -47,18 +47,23 @@
   let lastCommittedHash = window.location.hash || "#home";
   let suppressNextHashGuard = false;
   const SCROLL_STORAGE_KEY = "moser_scroll_memory_v1";
+  const SCROLL_MEMORY_ROUTES = new Set(["recipes", "menu", "pantry"]);
   const scrollMemory = (() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(SCROLL_STORAGE_KEY) || "{}");
-      return { recipes: Number(saved.recipes) || 0, menu: Number(saved.menu) || 0 };
+      return {
+        recipes: Number(saved.recipes) || 0,
+        menu: Number(saved.menu) || 0,
+        pantry: Number(saved.pantry) || 0,
+      };
     } catch {
-      return { recipes: 0, menu: 0 };
+      return { recipes: 0, menu: 0, pantry: 0 };
     }
   })();
   let isRestoringScroll = false;
 
   function saveScrollForRoute(route, y) {
-    if (route !== "recipes" && route !== "menu") return;
+    if (!SCROLL_MEMORY_ROUTES.has(route)) return;
     scrollMemory[route] = Math.max(0, Math.round(y || 0));
     try {
       sessionStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify(scrollMemory));
@@ -68,7 +73,7 @@
   }
 
   function restoreScrollForRoute(route) {
-    const targetY = route === "recipes" || route === "menu" ? scrollMemory[route] || 0 : 0;
+    const targetY = SCROLL_MEMORY_ROUTES.has(route) ? scrollMemory[route] || 0 : 0;
     isRestoringScroll = true;
     const apply = () => window.scrollTo(0, targetY);
     if (targetY === 0) {
@@ -94,20 +99,35 @@
     "scroll",
     () => {
       if (isRestoringScroll) return;
-      if (state.route === "recipes" || state.route === "menu") {
+      if (SCROLL_MEMORY_ROUTES.has(state.route)) {
         saveScrollForRoute(state.route, window.scrollY);
       }
     },
     { passive: true }
   );
 
-  function renderUnlessEditing() {
-    if (activeEditorGuard && activeEditorGuard.isDirty()) return;
-    const preserveY = state.route === "recipes" || state.route === "menu" ? window.scrollY : null;
+  function renderPreservingScroll(forceY = null) {
+    const preserveY =
+      forceY !== null
+        ? forceY
+        : SCROLL_MEMORY_ROUTES.has(state.route)
+        ? window.scrollY
+        : null;
     render();
     if (preserveY !== null && preserveY > 0) {
+      isRestoringScroll = true;
       window.scrollTo(0, preserveY);
+      requestAnimationFrame(() => {
+        window.scrollTo(0, preserveY);
+        isRestoringScroll = false;
+      });
     }
+  }
+
+  function renderUnlessEditing() {
+    if (activeEditorGuard && activeEditorGuard.isDirty()) return;
+    if (state.route === "pantry" && state.pantryUI.showForm) return;
+    renderPreservingScroll();
   }
 
   function isLive() {
@@ -1057,23 +1077,37 @@
           items: state.pantry,
           uiState: state.pantryUI,
           canEdit: canEdit(),
-          onRerender: () => render(),
+          onRerender: ({ resetScroll = false } = {}) => {
+            if (resetScroll) {
+              saveScrollForRoute("pantry", 0);
+              render();
+              window.scrollTo(0, 0);
+            } else {
+              renderPreservingScroll();
+            }
+          },
           onSaveItem: async (item) => {
+            const y = window.scrollY;
+            saveScrollForRoute("pantry", y);
             if (canEdit() && window.MoserDB) {
               await window.MoserDB.savePantryItem(item);
+              renderPreservingScroll(y);
             } else {
               const idx = state.pantry.findIndex((p) => String(p.id) === String(item.id));
               if (idx >= 0) state.pantry[idx] = { ...state.pantry[idx], ...item };
               else state.pantry.push({ ...item, id: item.id || `local-${Date.now()}` });
-              render();
+              renderPreservingScroll(y);
             }
           },
           onDeleteItem: async (id) => {
+            const y = window.scrollY;
+            saveScrollForRoute("pantry", y);
             if (canEdit() && window.MoserDB) {
               await window.MoserDB.deletePantryItem(id);
+              renderPreservingScroll(y);
             } else {
               state.pantry = state.pantry.filter((p) => String(p.id) !== String(id));
-              render();
+              renderPreservingScroll(y);
             }
           },
           onImportItems: async (list) => {
@@ -2566,7 +2600,7 @@
       activeEditorGuard = null;
     }
 
-    if (state.route === "recipes" || state.route === "menu") {
+    if (SCROLL_MEMORY_ROUTES.has(state.route)) {
       saveScrollForRoute(state.route, window.scrollY);
     }
 

@@ -5,7 +5,10 @@
    ========================================================================== */
 
 (function () {
-  const LOCATIONS = ["Pantry", "Freezer", "Fridge", "Spices"];
+  const LOCATIONS = ["Pantry", "Freezer", "Fridge", "Spices", "FD"];
+  const LOCATION_LABELS = {
+    FD: "FD (Freeze-Dried)",
+  };
 
   function escapeHtml(str) {
     return String(str || "")
@@ -35,7 +38,8 @@
         if (uiState.flag === "toMake" && !item.toMake) return false;
         if (uiState.flag === "lowOut" && item.status === "ok") return false;
         if (q) {
-          const hay = `${item.name} ${item.unit} ${item.notes} ${item.location}`.toLowerCase();
+          const extraLoc = item.location === "FD" ? "freeze dried freeze-dried" : "";
+          const hay = `${item.name} ${item.unit} ${item.notes} ${item.location} ${extraLoc}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -93,11 +97,11 @@
             value="${escapeHtml(uiState.search || "")}"
             aria-label="Search pantry items"
           />
-          <div class="pill-bar" role="group" aria-label="Filter by location">
+          <div class="pill-bar pill-bar--scroll" role="group" aria-label="Filter by location">
             ${["All", ...LOCATIONS]
               .map(
                 (loc) => `
-              <button type="button" class="pill ${uiState.location === loc ? "is-active" : ""}" data-pantry-loc="${loc}">
+              <button type="button" class="pill ${uiState.location === loc ? "is-active" : ""}" data-pantry-loc="${loc}" ${loc === "FD" ? 'title="Freeze-Dried"' : ""}>
                 ${loc}
               </button>`
               )
@@ -105,7 +109,7 @@
           </div>
         </div>
 
-        <div class="pill-bar" role="group" aria-label="Quick status flags">
+        <div class="pill-bar pill-bar--scroll" role="group" aria-label="Quick status flags">
           <button type="button" class="pill ${uiState.flag === "all" ? "is-active" : ""}" data-pantry-flag="all">All</button>
           <button type="button" class="pill ${uiState.flag === "useSoon" ? "is-active" : ""}" data-pantry-flag="useSoon">
             Use Soon${useSoonCount ? ` (${useSoonCount})` : ""}
@@ -241,7 +245,7 @@
           <label class="field-label">
             <span>Location</span>
             <select id="pf-location" class="field-input">
-              ${LOCATIONS.map((l) => `<option value="${l}" ${val.location === l ? "selected" : ""}>${l}</option>`).join("")}
+              ${LOCATIONS.map((l) => `<option value="${l}" ${val.location === l ? "selected" : ""}>${LOCATION_LABELS[l] || l}</option>`).join("")}
             </select>
           </label>
           <label class="field-label">

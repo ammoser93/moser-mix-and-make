@@ -76,7 +76,7 @@ Your full searchable household recipe book and distraction-free cooking view:
 
 Tracks everything stocked across your kitchen so weekly meal planning and grocery shopping stay accurate:
 
-- **Locations:** Organized by **`Pantry`**, **`Freezer`**, **`Fridge`**, and **`Spices`** (with live search across all items).
+- **Locations:** Organized by **`Pantry`**, **`Freezer`**, **`Fridge`**, **`Spices`**, and **`FD`** (Freeze-Dried), with live search across all items.
 - **Quick Filters:** Filter instantly by **`Use Soon`**, **`To Make`**, or **`Low / Out`**.
 - **Fast Kitchen Controls (Editors):**
   - **`− / +` Quantity Steppers** to bump counts with one tap.

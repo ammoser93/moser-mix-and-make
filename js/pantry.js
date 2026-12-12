@@ -351,6 +351,7 @@
 
     stage.querySelectorAll("[data-edit-pantry]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        uiState.returnScrollY = window.scrollY;
         uiState.showForm = true;
         uiState.editingId = btn.dataset.editPantry;
         onRerender();
@@ -361,9 +362,12 @@
     });
 
     const closeForm = () => {
+      const targetY = typeof uiState.returnScrollY === "number" ? uiState.returnScrollY : null;
+      const lastId = uiState.editingId;
+      uiState.returnScrollY = null;
       uiState.showForm = false;
       uiState.editingId = null;
-      onRerender();
+      onRerender({ restoreY: targetY, focusItemId: lastId });
     };
     stage.querySelector("#pantry-form-cancel")?.addEventListener("click", closeForm);
     stage.querySelector("#pantry-form-cancel-2")?.addEventListener("click", closeForm);
@@ -374,6 +378,7 @@
       if (!name) return;
       const qtyVal = parseFloat(stage.querySelector("#pf-qty").value);
       const cleanQty = Number.isFinite(qtyVal) && qtyVal >= 0 ? qtyVal : 0;
+      const targetY = typeof uiState.returnScrollY === "number" ? uiState.returnScrollY : null;
       const item = {
         id: uiState.editingId || undefined,
         name,
@@ -386,9 +391,10 @@
         notes: stage.querySelector("#pf-notes").value.trim(),
         recipeId: stage.querySelector("#pf-recipe")?.value || "",
       };
+      uiState.returnScrollY = null;
       uiState.showForm = false;
       uiState.editingId = null;
-      await onSaveItem(item);
+      await onSaveItem(item, { restoreY: targetY });
     });
 
     stage.querySelector("#pf-delete")?.addEventListener("click", async () => {
@@ -396,9 +402,11 @@
       const target = items.find((i) => String(i.id) === String(uiState.editingId));
       if (!window.confirm(`Remove "${target?.name || "this item"}" from Pantry?`)) return;
       const id = uiState.editingId;
+      const targetY = typeof uiState.returnScrollY === "number" ? uiState.returnScrollY : null;
+      uiState.returnScrollY = null;
       uiState.showForm = false;
       uiState.editingId = null;
-      await onDeleteItem(id);
+      await onDeleteItem(id, { restoreY: targetY });
     });
 
     if (canEdit) {

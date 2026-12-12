@@ -1924,6 +1924,8 @@ button {
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius-md);
   font-family: var(--font-sans);
+  scroll-margin-top: 5rem;
+  scroll-margin-bottom: 5rem;
 }
 
 .inline-editor-card__head {
@@ -1971,6 +1973,8 @@ button {
   padding: 0.85rem 0.65rem;
   border-bottom: 1px solid var(--rule);
   border-left: 3px solid transparent;
+  scroll-margin-top: 5rem;
+  scroll-margin-bottom: 5rem;
   transition: background-color 0.12s ease;
 }
 

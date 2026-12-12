@@ -1074,30 +1074,59 @@
           items: state.pantry,
           uiState: state.pantryUI,
           canEdit: canEdit(),
-          onRerender: ({ resetScroll = false } = {}) => {
+          onRerender: ({ resetScroll = false, restoreY = null, focusItemId = null } = {}) => {
             if (resetScroll) {
               saveScrollForRoute("pantry", 0);
               render();
               window.scrollTo(0, 0);
             } else {
-              renderPreservingScroll();
+              const targetY = typeof restoreY === "number" ? restoreY : null;
+              if (targetY !== null) saveScrollForRoute("pantry", targetY);
+              renderPreservingScroll(targetY);
+              if (focusItemId) {
+                requestAnimationFrame(() => {
+                  const row = document.querySelector(`[data-item-id="${CSS.escape(String(focusItemId))}"]`);
+                  if (row) {
+                    const rect = row.getBoundingClientRect();
+                    if (rect.top < 72 || rect.bottom > window.innerHeight - 72) {
+                      row.scrollIntoView({ block: "nearest" });
+                    }
+                  }
+                });
+              }
             }
           },
-          onSaveItem: async (item) => {
-            const y = window.scrollY;
+          onSaveItem: async (item, { restoreY = null } = {}) => {
+            const y = typeof restoreY === "number" ? restoreY : window.scrollY;
             saveScrollForRoute("pantry", y);
+            let savedId = item.id || null;
             if (canEdit() && window.MoserDB) {
-              await window.MoserDB.savePantryItem(item);
+              const saved = await window.MoserDB.savePantryItem(item);
+              if (saved?.id) savedId = saved.id;
               renderPreservingScroll(y);
             } else {
               const idx = state.pantry.findIndex((p) => String(p.id) === String(item.id));
               if (idx >= 0) state.pantry[idx] = { ...state.pantry[idx], ...item };
-              else state.pantry.push({ ...item, id: item.id || `local-${Date.now()}` });
+              else {
+                savedId = item.id || `local-${Date.now()}`;
+                state.pantry.push({ ...item, id: savedId });
+              }
               renderPreservingScroll(y);
             }
+            if (savedId && typeof restoreY === "number") {
+              requestAnimationFrame(() => {
+                const row = document.querySelector(`[data-item-id="${CSS.escape(String(savedId))}"]`);
+                if (row) {
+                  const rect = row.getBoundingClientRect();
+                  if (rect.top < 72 || rect.bottom > window.innerHeight - 72) {
+                    row.scrollIntoView({ block: "nearest" });
+                  }
+                }
+              });
+            }
           },
-          onDeleteItem: async (id) => {
-            const y = window.scrollY;
+          onDeleteItem: async (id, { restoreY = null } = {}) => {
+            const y = typeof restoreY === "number" ? restoreY : window.scrollY;
             saveScrollForRoute("pantry", y);
             if (canEdit() && window.MoserDB) {
               await window.MoserDB.deletePantryItem(id);

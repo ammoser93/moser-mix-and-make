@@ -17,6 +17,8 @@
     "Freezer-Friendly",
   ];
 
+  const DEFAULT_PANTRY_LOCATIONS = ["Pantry", "Freezer", "Fridge", "Spices", "FD"];
+
   let app = null;
   let auth = null;
   let db = null;
@@ -332,6 +334,64 @@
   }
 
   /* ------------------------------------------------------------------------
+     Pantry Locations (settings/pantryLocations)
+     ------------------------------------------------------------------------ */
+
+  function subscribePantryLocations(onData, onError) {
+    if (!init()) return () => {};
+    return db
+      .collection("settings")
+      .doc("pantryLocations")
+      .onSnapshot(
+        (snap) => {
+          const items =
+            snap.exists && Array.isArray(snap.data()?.items) && snap.data().items.length
+              ? snap.data().items
+              : DEFAULT_PANTRY_LOCATIONS;
+          onData(items);
+        },
+        (err) => onError && onError(err)
+      );
+  }
+
+  async function savePantryLocations(items) {
+    if (!init()) throw new Error("Firebase not initialized.");
+    const clean = [...new Set((items || []).map((l) => String(l).trim()).filter(Boolean))];
+    await db.collection("settings").doc("pantryLocations").set({ items: clean, updatedAt: nowIso() }, { merge: true });
+  }
+
+  async function renamePantryLocation(oldLoc, newLoc) {
+    if (!init()) throw new Error("Firebase not initialized.");
+    const from = String(oldLoc || "").trim();
+    const to = String(newLoc || "").trim();
+    if (!from || !to || from === to) return 0;
+
+    const now = nowIso();
+    const snap = await db.collection("pantry").get();
+    const matching = snap.docs.filter((doc) => String(doc.data()?.location || "").trim() === from);
+
+    const CHUNK = 400;
+    for (let i = 0; i < matching.length; i += CHUNK) {
+      const batch = db.batch();
+      matching.slice(i, i + CHUNK).forEach((doc) => {
+        batch.update(doc.ref, { location: to, updatedAt: now });
+      });
+      await batch.commit();
+    }
+
+    const locRef = db.collection("settings").doc("pantryLocations");
+    const locSnap = await locRef.get();
+    const current =
+      locSnap.exists && Array.isArray(locSnap.data()?.items) && locSnap.data().items.length
+        ? locSnap.data().items
+        : DEFAULT_PANTRY_LOCATIONS;
+    const nextList = [...new Set(current.map((l) => (l === from ? to : l)))];
+    await locRef.set({ items: nextList, updatedAt: now }, { merge: true });
+
+    return matching.length;
+  }
+
+  /* ------------------------------------------------------------------------
      Framework Defaults (settings/frameworks)
      ------------------------------------------------------------------------ */
 
@@ -627,10 +687,11 @@
 
   async function exportAllData() {
     if (!init()) throw new Error("Firebase not initialized.");
-    const [recipesSnap, pantrySnap, tagsSnap, fwSnap, menuSnap] = await Promise.all([
+    const [recipesSnap, pantrySnap, tagsSnap, locSnap, fwSnap, menuSnap] = await Promise.all([
       db.collection("recipes").get(),
       db.collection("pantry").get(),
       db.collection("settings").doc("tags").get(),
+      db.collection("settings").doc("pantryLocations").get(),
       db.collection("settings").doc("frameworks").get(),
       db.collection("weeklyMenu").doc("current").get(),
     ]);
@@ -643,6 +704,7 @@
       pantry: pantrySnap.docs.map((d) => normalizePantryItem(d.id, d.data())),
       settings: {
         tags: tagsSnap.exists ? tagsSnap.data() : { items: DEFAULT_TAGS },
+        pantryLocations: locSnap.exists ? locSnap.data() : { items: DEFAULT_PANTRY_LOCATIONS },
         frameworks: fwSnap.exists ? fwSnap.data() : { defaults: {} },
       },
       weeklyMenu: menuSnap.exists ? menuSnap.data() : { recipeIds: [], checkedGroceryKeys: [] },
@@ -671,6 +733,11 @@
       counts.tags = tagItems.length;
     }
 
+    const locItems = bundle.settings?.pantryLocations?.items;
+    if (Array.isArray(locItems) && locItems.length) {
+      await savePantryLocations(locItems);
+    }
+
     const fwDefaults = bundle.settings?.frameworks?.defaults;
     if (fwDefaults && typeof fwDefaults === "object") {
       await db
@@ -694,6 +761,7 @@
 
   window.MoserDB = {
     DEFAULT_TAGS,
+    DEFAULT_PANTRY_LOCATIONS,
     init,
     slugify,
     onAuthChange,
@@ -707,6 +775,9 @@
     batchImportRecipes,
     subscribeMasterTags,
     saveMasterTags,
+    subscribePantryLocations,
+    savePantryLocations,
+    renamePantryLocation,
     subscribeFrameworkDefaults,
     setFrameworkDefault,
     renameTag,

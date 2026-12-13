@@ -31,7 +31,12 @@
     return "ok";
   }
 
-  function renderView({ items, recipes = [], uiState, canEdit, isLive }) {
+  function renderView({ items, recipes = [], locations, uiState, canEdit, isLive }) {
+    const activeLocations =
+      Array.isArray(locations) && locations.length ? locations : LOCATIONS;
+    if (uiState.location !== "All" && !activeLocations.includes(uiState.location)) {
+      uiState.location = "All";
+    }
     const recipeById = new Map((recipes || []).map((r) => [r.id, r]));
     const useSoonCount = items.filter((i) => i.useSoon).length;
     const toMakeCount = items.filter((i) => i.toMake).length;
@@ -96,7 +101,7 @@
         }
       </header>
 
-      ${showTopForm ? renderItemForm(editingItem, recipes) : ""}
+      ${showTopForm ? renderItemForm(editingItem, recipes, activeLocations) : ""}
 
       <div class="toolbar toolbar--recipes">
         <div class="toolbar__top">
@@ -111,11 +116,11 @@
         </div>
 
         <div class="pill-bar pill-bar--scroll" role="group" aria-label="Filter by location">
-          ${["All", ...LOCATIONS]
+          ${["All", ...activeLocations]
             .map(
               (loc) => `
-            <button type="button" class="pill ${uiState.location === loc ? "is-active" : ""}" data-pantry-loc="${loc}" ${loc === "FD" ? 'title="Freeze-Dried"' : ""}>
-              ${loc}
+            <button type="button" class="pill ${uiState.location === loc ? "is-active" : ""}" data-pantry-loc="${escapeHtml(loc)}" ${loc === "FD" ? 'title="Freeze-Dried"' : ""}>
+              ${escapeHtml(loc)}
             </button>`
             )
             .join("")}
@@ -141,7 +146,7 @@
             ? filtered
                 .map((item) => {
                   if (uiState.showForm && canEdit && editingItem && String(item.id) === String(editingItem.id)) {
-                    return renderItemForm(editingItem, recipes);
+                    return renderItemForm(editingItem, recipes, activeLocations);
                   }
                   const s = statusMeta[deriveStatus(item.qty)] || statusMeta.ok;
                   const linkedRecipe = item.recipeId ? recipeById.get(item.recipeId) : null;
@@ -224,12 +229,13 @@
     `;
   }
 
-  function renderItemForm(item, recipes = []) {
+  function renderItemForm(item, recipes = [], activeLocations = LOCATIONS) {
     const isEdit = Boolean(item);
+    const defaultLoc = activeLocations[0] || "Pantry";
     const val = item || {
       id: "",
       name: "",
-      location: "Pantry",
+      location: defaultLoc,
       qty: 1,
       unit: "",
       status: "ok",
@@ -238,6 +244,9 @@
       notes: "",
       recipeId: "",
     };
+    const locOptions = activeLocations.includes(val.location)
+      ? activeLocations
+      : [...activeLocations, val.location];
     const recipeOptions = (recipes || [])
       .filter((r) => r && r.id && !r.menuOnly)
       .sort((a, b) => String(a.title || "").localeCompare(String(b.title || ""), undefined, { sensitivity: "base" }));
@@ -257,7 +266,13 @@
           <label class="field-label">
             <span>Location</span>
             <select id="pf-location" class="field-input">
-              ${LOCATIONS.map((l) => `<option value="${l}" ${val.location === l ? "selected" : ""}>${LOCATION_LABELS[l] || l}</option>`).join("")}
+              ${locOptions
+                .map((l) => {
+                  const hiddenNote = !activeLocations.includes(l) ? " (hidden filter)" : "";
+                  const label = (LOCATION_LABELS[l] || l) + hiddenNote;
+                  return `<option value="${escapeHtml(l)}" ${val.location === l ? "selected" : ""}>${escapeHtml(label)}</option>`;
+                })
+                .join("")}
             </select>
           </label>
           <label class="field-label">

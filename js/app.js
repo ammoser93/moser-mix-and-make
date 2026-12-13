@@ -25,6 +25,7 @@
     weeklyPicks: loadWeeklyPicks(),
     recipes: (window.MOSER_SAMPLE_DATA?.recipes || []).map((r) => ({ ...r })),
     masterTags: [...(window.MOSER_SAMPLE_DATA?.masterTags || [])],
+    pantryLocations: [...(window.MoserDB?.DEFAULT_PANTRY_LOCATIONS || ["Pantry", "Freezer", "Fridge", "Spices", "FD"])],
     frameworkDefaults: {},
     pantry: (window.MOSER_SAMPLE_DATA?.pantry || []).map((item) => ({ ...item })),
     activePantryModalId: null,
@@ -188,6 +189,14 @@
       window.MoserDB.subscribeMasterTags((tags) => {
         markLive();
         state.masterTags = tags;
+        renderUnlessEditing();
+      }, onErr)
+    );
+
+    liveUnsubs.push(
+      window.MoserDB.subscribePantryLocations((locs) => {
+        markLive();
+        state.pantryLocations = locs;
         renderUnlessEditing();
       }, onErr)
     );
@@ -1066,6 +1075,7 @@
           window.MoserPantry.renderView({
             items: state.pantry,
             recipes: state.recipes,
+            locations: state.pantryLocations,
             uiState: state.pantryUI,
             canEdit: canEdit(),
             isLive: isLive(),
@@ -1256,11 +1266,13 @@
             recipes: state.recipes,
             pantry: state.pantry,
             masterTags: state.masterTags,
+            pantryLocations: state.pantryLocations,
             admins: state.admins,
             weeklyPicks: state.weeklyPicks,
           });
         window.MoserAdmin.bindEvents(stage, {
           masterTags: state.masterTags,
+          pantryLocations: state.pantryLocations,
           recipes: state.recipes,
           pantry: state.pantry,
           onResetMenu: async () => {

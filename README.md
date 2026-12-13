@@ -113,6 +113,7 @@ Zero-AI, browser-only recipe importing in three modes:
 Visible only when signed in with an email listed in Firestore's private `admins/{email}` collection:
 
 - **Master Tag Manager:** Add new master tags, drag-and-drop (or tap `↑` / `↓` on mobile) to control the exact filter pill order on **Recipes** and **Menu**, rename or merge a tag across every recipe in one atomic batch, or delete unused tags from `settings/tags`.
+- **Pantry Locations Manager:** Add, remove, drag-and-drop / `↑↓` reorder, or rename/merge Pantry location filter pills (`settings/pantryLocations`), synced live to `#pantry` and included in JSON backups.
 - **Source Manager:** Lists every recipe `meta.sourceName` with its count, with **Rename / Merge** (updates all matching recipes in an atomic batch) and **Clear** actions for easy source consolidation.
 - **Tag Pantry Items in Recipes (`#pantry` Helper):** Scans untagged ingredients in Menu recipes (or all recipes) for matching Pantry items, pre-checking strong matches so you can review and apply `#[Item](id)` tags in one batch.
 - **Authorized Editors:** Add or remove Google email addresses allowed to edit the household database (with a self-lockout safeguard so you can't accidentally remove yourself).

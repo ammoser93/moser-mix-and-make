@@ -78,7 +78,7 @@
     openSections.clear();
   }
 
-  function renderView({ canEdit, authUser, recipes, pantry, masterTags, admins, weeklyPicks }) {
+  function renderView({ canEdit, authUser, recipes, pantry, masterTags, pantryLocations, admins, weeklyPicks }) {
     if (!canEdit) {
       return `
         <header class="page-head">
@@ -97,6 +97,7 @@
     const currentEmail = (authUser?.email || "").toLowerCase();
     const tagUsage = {};
     const sourceUsage = {};
+    const locUsage = {};
     (recipes || []).forEach((r) => {
       (r.tags || []).forEach((t) => {
         tagUsage[t] = (tagUsage[t] || 0) + 1;
@@ -104,6 +105,14 @@
       const src = String(r.meta?.sourceName || "").trim();
       if (src) sourceUsage[src] = (sourceUsage[src] || 0) + 1;
     });
+    (pantry || []).forEach((p) => {
+      const loc = String(p.location || "").trim();
+      if (loc) locUsage[loc] = (locUsage[loc] || 0) + 1;
+    });
+    const activeLocs =
+      Array.isArray(pantryLocations) && pantryLocations.length
+        ? pantryLocations
+        : ["Pantry", "Freezer", "Fridge", "Spices", "FD"];
     const sortedSources = Object.keys(sourceUsage).sort((a, b) =>
       a.localeCompare(b, undefined, { sensitivity: "base" })
     );
@@ -174,6 +183,49 @@
                   </span>
                   <button type="button" class="btn btn--ghost btn--sm" data-rename-tag="${escapeHtml(t)}">Rename / Merge</button>
                   <button type="button" class="btn btn--danger btn--sm" data-delete-tag="${escapeHtml(t)}">Delete</button>
+                </div>
+              </li>`)
+              .join("")}
+          </ul>
+        </div>
+      </details>
+
+      <!-- 2a. Pantry Locations Manager -->
+      <details class="admin-section admin-collapsible" data-admin-section="pantry-locations" ${openSections.has("pantry-locations") ? "open" : ""}>
+        <summary class="admin-collapsible__summary">
+          <div>
+            <h2 class="eink-card__title" style="margin:0;">Pantry Locations</h2>
+            <p class="eink-card__body" style="margin-top:0.2rem;">Add, remove, or reorder the location filter pills on <strong>Pantry &amp; Freezer</strong> (drag or tap ↑ / ↓ on mobile). Rename to an existing location to merge items cleanly.</p>
+          </div>
+          <span class="admin-collapsible__right">
+            <span class="tag">${activeLocs.length} location${activeLocs.length === 1 ? "" : "s"}</span>
+            <span class="admin-collapsible__chevron" aria-hidden="true">▸</span>
+          </span>
+        </summary>
+        <div class="admin-collapsible__body">
+          <form id="admin-add-loc-form" class="photo-picker__controls" style="margin:0 0 0.85rem;">
+            <input type="text" id="admin-new-loc-input" class="field-input" placeholder="Add location (e.g. Fridge, Spices, Cellar)…" required />
+            <button type="submit" class="btn btn--sm">Add Location</button>
+          </form>
+
+          <ul class="admin-list" id="admin-loc-list">
+            ${activeLocs
+              .map((loc, idx, arr) => `
+              <li class="admin-list__row admin-list__row--draggable" draggable="true" data-loc-index="${idx}" data-loc-name="${escapeHtml(loc)}">
+                <div class="admin-list__lead">
+                  <span class="admin-drag-handle" title="Drag to reorder" aria-hidden="true">⠿</span>
+                  <div>
+                    <strong>${escapeHtml(loc)}</strong>
+                    <span class="field-hint" style="margin-left:0.45rem;">${locUsage[loc] || 0} item${locUsage[loc] === 1 ? "" : "s"}</span>
+                  </div>
+                </div>
+                <div class="header-btn-group">
+                  <span class="admin-order-btns">
+                    <button type="button" class="btn btn--ghost btn--sm admin-order-btn" data-move-loc-up="${idx}" aria-label="Move ${escapeHtml(loc)} up" title="Move up" ${idx === 0 ? "disabled" : ""}>↑</button>
+                    <button type="button" class="btn btn--ghost btn--sm admin-order-btn" data-move-loc-down="${idx}" aria-label="Move ${escapeHtml(loc)} down" title="Move down" ${idx === arr.length - 1 ? "disabled" : ""}>↓</button>
+                  </span>
+                  <button type="button" class="btn btn--ghost btn--sm" data-rename-loc="${escapeHtml(loc)}">Rename / Merge</button>
+                  <button type="button" class="btn btn--danger btn--sm" data-delete-loc="${escapeHtml(loc)}" ${arr.length <= 1 ? "disabled" : ""}>Remove</button>
                 </div>
               </li>`)
               .join("")}
@@ -355,7 +407,7 @@
     `;
   }
 
-  function bindEvents(stage, { masterTags, recipes = [], pantry = [], onResetMenu }) {
+  function bindEvents(stage, { masterTags, pantryLocations = [], recipes = [], pantry = [], onResetMenu }) {
     const statusEl = stage.querySelector("#admin-backup-status");
 
     // Preserve open/closed state during live Firestore re-renders on Admin
@@ -532,6 +584,124 @@
           alert(`Deleted "${tag}" (updated ${updated} recipe${updated === 1 ? "" : "s"}).`);
         } catch (err) {
           alert(err?.message || "Could not delete tag.");
+        }
+      });
+    });
+
+    // Pantry Locations Manager (Add / Reorder / Rename-Merge / Remove)
+    const activeLocs =
+      Array.isArray(pantryLocations) && pantryLocations.length
+        ? pantryLocations
+        : ["Pantry", "Freezer", "Fridge", "Spices", "FD"];
+
+    stage.querySelector("#admin-add-loc-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const inp = stage.querySelector("#admin-new-loc-input");
+      const val = inp.value.trim();
+      if (!val) return;
+      try {
+        await window.MoserDB.savePantryLocations([...activeLocs, val]);
+        inp.value = "";
+      } catch (err) {
+        alert(err?.message || "Could not add location.");
+      }
+    });
+
+    const reorderLocs = async (fromIdx, toIdx) => {
+      const list = [...activeLocs];
+      if (fromIdx < 0 || toIdx < 0 || fromIdx >= list.length || toIdx >= list.length || fromIdx === toIdx) return;
+      const [moved] = list.splice(fromIdx, 1);
+      list.splice(toIdx, 0, moved);
+      try {
+        await window.MoserDB.savePantryLocations(list);
+      } catch (err) {
+        alert(err?.message || "Could not reorder locations.");
+      }
+    };
+
+    stage.querySelectorAll("[data-move-loc-up]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.moveLocUp);
+        reorderLocs(idx, idx - 1);
+      });
+    });
+
+    stage.querySelectorAll("[data-move-loc-down]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.moveLocDown);
+        reorderLocs(idx, idx + 1);
+      });
+    });
+
+    const locList = stage.querySelector("#admin-loc-list");
+    if (locList) {
+      let draggedLocIdx = null;
+      locList.querySelectorAll("[data-loc-index]").forEach((row) => {
+        row.addEventListener("dragstart", (e) => {
+          draggedLocIdx = Number(row.dataset.locIndex);
+          row.classList.add("is-dragging");
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", String(draggedLocIdx));
+          }
+        });
+        row.addEventListener("dragover", (e) => {
+          if (draggedLocIdx === null) return;
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+          row.classList.add("is-drag-over");
+        });
+        row.addEventListener("dragleave", () => {
+          row.classList.remove("is-drag-over");
+        });
+        row.addEventListener("drop", (e) => {
+          e.preventDefault();
+          row.classList.remove("is-drag-over");
+          const targetIdx = Number(row.dataset.locIndex);
+          const fromIdx = draggedLocIdx;
+          draggedLocIdx = null;
+          if (fromIdx !== null && fromIdx !== targetIdx) {
+            reorderLocs(fromIdx, targetIdx);
+          }
+        });
+        row.addEventListener("dragend", () => {
+          draggedLocIdx = null;
+          locList.querySelectorAll(".is-dragging, .is-drag-over").forEach((el) => {
+            el.classList.remove("is-dragging", "is-drag-over");
+          });
+        });
+      });
+    }
+
+    stage.querySelectorAll("[data-rename-loc]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const oldLoc = btn.dataset.renameLoc;
+        const nextRaw = window.prompt(`Rename or merge location "${oldLoc}" into:`, oldLoc);
+        if (nextRaw === null) return;
+        const nextLoc = nextRaw.trim();
+        if (!nextLoc || nextLoc === oldLoc) return;
+        try {
+          const updated = await window.MoserDB.renamePantryLocation(oldLoc, nextLoc);
+          alert(`Updated "${oldLoc}" → "${nextLoc}" across ${updated} pantry item${updated === 1 ? "" : "s"}.`);
+        } catch (err) {
+          alert(err?.message || "Could not rename location.");
+        }
+      });
+    });
+
+    stage.querySelectorAll("[data-delete-loc]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const loc = btn.dataset.deleteLoc;
+        if (activeLocs.length <= 1) return;
+        const inUseCount = (pantry || []).filter((p) => String(p.location || "").trim() === loc).length;
+        const msg = inUseCount
+          ? `Remove "${loc}" from the Pantry filter bar?\n\n${inUseCount} item${inUseCount === 1 ? "" : "s"} currently use "${loc}" — they will stay intact under "All" (or use Rename / Merge first to move them).`
+          : `Remove "${loc}" from the Pantry filter bar? You can add it back anytime.`;
+        if (!window.confirm(msg)) return;
+        try {
+          await window.MoserDB.savePantryLocations(activeLocs.filter((l) => l !== loc));
+        } catch (err) {
+          alert(err?.message || "Could not remove location.");
         }
       });
     });

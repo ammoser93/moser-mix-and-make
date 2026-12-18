@@ -8,6 +8,69 @@
 (function () {
   const REPO_BLOB_BASE = "https://github.com/ammoser93/moser-mix-and-make/blob/main/";
   const REPO_README_URL = `${REPO_BLOB_BASE}README.md`;
+  const AI_RECIPE_PROMPT_SLUG = "ai-recipe-to-json-prompt--template";
+
+  // Fallback used only before README.md finishes preloading or when opened via file://
+  const FALLBACK_AI_RECIPE_PROMPT = `Convert the recipe we just built into a single valid JSON object (or a JSON array if there are multiple recipes) matching the exact Moser Mix & Make schema below. Return ONLY valid JSON so I can paste it straight into my app's JSON importer.
+
+Rules:
+- "id": lowercase kebab-case slug derived from the title (e.g. "slow-cooker-chicken-fajitas").
+- "title": clean recipe title (no "Recipe:" prefix).
+- "subtitle": optional 1-sentence short summary (or "").
+- "tags": pick 1-3 matching tags ONLY from this household list when applicable:
+  ["Entrees", "Sides", "Breakfast", "Bread & Dough", "Sourdough", "Dessert", "Mixes & Sauces", "Canning & Pickles", "Freezer-Friendly", "Validate"]
+- "showOnMenu": true for meals/breakfasts/sides/snacks kids might pick on the Weekly Menu; false for spice mixes, sauces, or canning staples.
+- "menuOnly": false for full recipes (only true for quick staples with no steps).
+- "ingredientGroups": array of { "label": "", "items": ["..."] }. Use label "" for a single group, or named labels like "Marinade" / "Sauce" for multi-part recipes. Keep each ingredient as one clean plain-text string with amounts and notes.
+- "instructionGroups": array of { "label": "", "steps": [{ "text": "..." }] }. Use label "" for main steps, or named labels like "Freezer Instructions" for extra sections. Optional "substeps": ["..."] may be added inside a step object if helpful.
+- "notes": freeform tips, storage, or substitution notes (use "\\n" for line breaks, or "").
+- "meta": { "prepTime": "", "cookTime": "", "yield": "", "sourceName": "", "sourceUrl": "" } (leave unknown fields as "").
+- "imageUrl": "" (leave blank unless a direct image URL was provided).
+- "framework": null (unless explicitly linked to "sourdough" or "chili").
+
+Exact JSON shape:
+{
+  "id": "example-recipe-slug",
+  "title": "Example Recipe Title",
+  "subtitle": "",
+  "tags": ["Entrees"],
+  "showOnMenu": true,
+  "menuOnly": false,
+  "ingredientGroups": [
+    {
+      "label": "",
+      "items": [
+        "1 lb chicken breast, diced",
+        "1 Tbsp olive oil"
+      ]
+    }
+  ],
+  "instructionGroups": [
+    {
+      "label": "",
+      "steps": [
+        { "text": "Heat oil in a large skillet over medium-high heat." },
+        {
+          "text": "Cook until golden, then finish:",
+          "substeps": [
+            "Stir in seasoning",
+            "Simmer 5 minutes until thickened"
+          ]
+        }
+      ]
+    }
+  ],
+  "notes": "",
+  "meta": {
+    "prepTime": "15 min",
+    "cookTime": "25 min",
+    "yield": "4 servings",
+    "sourceName": "",
+    "sourceUrl": ""
+  },
+  "imageUrl": "",
+  "framework": null
+}`;
 
   let cachedMarkdown = null;
   let loadError = "";
@@ -293,9 +356,63 @@
     });
   }
 
+  function extractSectionCodeBlock(md, targetSlug) {
+    const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
+    let inSection = false;
+    let sectionLevel = 0;
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const hMatch = line.match(/^(#{1,4})\s+(.+)$/);
+      if (hMatch) {
+        const level = hMatch[1].length;
+        const slug = slugifyHeading(hMatch[2].trim());
+        if (inSection && level <= sectionLevel) break;
+        if (!inSection && slug === targetSlug) {
+          inSection = true;
+          sectionLevel = level;
+        }
+        continue;
+      }
+
+      if (inSection && line.trim().startsWith("```")) {
+        const fenceIndent = (line.match(/^(\s*)/) || ["", ""])[1].length;
+        const codeLines = [];
+        i++;
+        while (i < lines.length && !lines[i].trim().startsWith("```")) {
+          const rawLine = lines[i];
+          codeLines.push(
+            fenceIndent > 0 && rawLine.startsWith(" ".repeat(fenceIndent)) ? rawLine.slice(fenceIndent) : rawLine
+          );
+          i++;
+        }
+        return codeLines.join("\n");
+      }
+    }
+
+    return "";
+  }
+
+  function getAiRecipePrompt() {
+    if (cachedMarkdown !== null) {
+      const extracted = extractSectionCodeBlock(cachedMarkdown, AI_RECIPE_PROMPT_SLUG);
+      if (extracted) return extracted;
+    }
+    return FALLBACK_AI_RECIPE_PROMPT;
+  }
+
+  function preload() {
+    if (cachedMarkdown === null && !isLoading) {
+      ensureLoaded();
+    }
+  }
+
   window.MoserGuide = {
     renderView,
     bindEvents,
     renderMarkdown,
+    extractSectionCodeBlock,
+    getAiRecipePrompt,
+    preload,
   };
 })();

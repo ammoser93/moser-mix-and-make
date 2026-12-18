@@ -630,6 +630,31 @@ button {
   white-space: nowrap;
 }
 
+.home-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.85rem;
+  margin-bottom: 0.75rem;
+}
+
+.home-section-head .section-label {
+  margin-bottom: 0;
+}
+
+.home-copy-prompt-btn__icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.home-copy-prompt-btn.is-copied {
+  border-color: var(--status-ok);
+  background-color: var(--status-ok-bg);
+  color: var(--status-ok);
+}
+
 /* Cards */
 .card-grid {
   display: grid;

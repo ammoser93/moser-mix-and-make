@@ -35,7 +35,7 @@ Built as a fast, zero-build **HTML / CSS / JavaScript** Progressive Web App (PWA
 Your quiet e-reader table of contents and household snapshot:
 
 - **Library List:** One-tap links to **Menu** (with live pick count), **Recipes** (live full-recipe count), **Pantry & Freezer** (item count), **Frameworks**, **Recipe Importer**, **App Guide & README** (`#guide`), and **Admin** (shown when signed in as an Editor).
-- **Quick Access Cards:** Highlights this week's picked meals, a quick recipe jump-in, and a live count of pantry items currently running **Low** or **Out**.
+- **Quick Access Cards & 1-Tap AI Prompt Copy:** Highlights this week's picked meals, a quick recipe jump-in, a live count of pantry items currently running **Low** or **Out**, and a **`Copy AI Recipe Prompt`** button that copies the full [AI Recipe-to-JSON Prompt & Template](#ai-recipe-to-json-prompt--template) straight to your clipboard.
 
 ### 2. Menu & Ingredient List (`#menu`)
 

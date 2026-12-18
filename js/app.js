@@ -1294,6 +1294,7 @@
         break;
       default:
         stage.innerHTML = banner + renderHomeView();
+        bindHomeEvents(stage);
         break;
     }
 
@@ -1401,7 +1402,21 @@
       <hr class="divider-rule" />
 
       <section aria-label="Quick access">
-        <p class="section-label">Quick Access</p>
+        <div class="home-section-head">
+          <p class="section-label">Quick Access</p>
+          <button
+            type="button"
+            class="btn btn--sm home-copy-prompt-btn"
+            id="home-copy-ai-prompt"
+            title="Copy the AI Recipe-to-JSON prompt &amp; template from the App Guide"
+          >
+            <svg class="home-copy-prompt-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2" />
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+            </svg>
+            <span class="home-copy-prompt-btn__label">Copy AI Recipe Prompt</span>
+          </button>
+        </div>
         <div class="card-grid">
           <a class="eink-card eink-card--interactive eink-card--accent" href="#menu">
             <span class="eink-card__meta">Kid-Friendly Picker</span>
@@ -1421,6 +1436,65 @@
         </div>
       </section>
     `;
+  }
+
+  async function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        /* fall back to execCommand below */
+      }
+    }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    ta.style.pointerEvents = "none";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    } finally {
+      document.body.removeChild(ta);
+    }
+    return ok;
+  }
+
+  let homePromptCopyTimer = null;
+  function bindHomeEvents(stage) {
+    window.MoserGuide?.preload?.();
+
+    const copyBtn = stage.querySelector("#home-copy-ai-prompt");
+    if (!copyBtn) return;
+
+    copyBtn.addEventListener("click", async () => {
+      const promptText = window.MoserGuide?.getAiRecipePrompt?.() || "";
+      if (!promptText) {
+        showAppToast("Could not load AI Recipe prompt.");
+        return;
+      }
+
+      const copied = await copyTextToClipboard(promptText);
+      const labelEl = copyBtn.querySelector(".home-copy-prompt-btn__label");
+      if (copied) {
+        copyBtn.classList.add("is-copied");
+        if (labelEl) labelEl.textContent = "Copied!";
+        showAppToast("AI Recipe-to-JSON prompt copied!");
+        clearTimeout(homePromptCopyTimer);
+        homePromptCopyTimer = setTimeout(() => {
+          copyBtn.classList.remove("is-copied");
+          if (labelEl) labelEl.textContent = "Copy AI Recipe Prompt";
+        }, 1800);
+      } else {
+        showAppToast("Copy failed — open App Guide & README to copy manually.");
+      }
+    });
   }
 
   /* ------------------------------------------------------------------------

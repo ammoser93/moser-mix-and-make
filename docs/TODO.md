@@ -25,3 +25,9 @@
   - warm deli sandwich rolls that Haley makes
   - breakfast sausages muffins
   - egg muffins
+
+## Feature 22: Shopping & Household Lists (`#lists` — AnyList-Style) *(Ready for Local Testing)*
+- [x] **New `Lists` tab (`#lists`) synced live to Firebase (`lists/{listId}`, admin read/write only)** — flat AnyList-style checklist starting with **Grocery** + `+ New List` (Costco, Target, etc.), swapped into mobile bottom nav (`Import` stays on desktop top nav & Home)
+- [x] **Fast item entry, per-list Favorites & Recents, flexible ordering** — single quick-add input with live suggestions, per-list `★ Favorites` & `Recent` 1-tap drawers, optional inline edit/notes, touch/mouse drag-to-reorder (`⠿` handle) + `A–Z` / `Newest` sorting, collapsible `Checked` section with `Clear Checked`, inline `+ New List` pill, and full JSON Backup & Restore support
+- [x] **Add to List from Recipes, Menu, and Pantry** — Recipe Detail has `+ Add to List` bottom-sheet checklist (pre-unchecking `#pantry` In Stock items); Menu Ingredient List has `Send to Grocery`; Pantry Low/Out rows and Stock Pop-Up have `+ List` that flips to `✓ On List` / `✓ On Grocery List →` once added (name only, no qty coupling)
+- [ ] **Publish updated `firebase/firestore.rules` in Firebase Console & test locally before pushing**

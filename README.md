@@ -34,7 +34,7 @@ Built as a fast, zero-build **HTML / CSS / JavaScript** Progressive Web App (PWA
 
 Your quiet e-reader table of contents and household snapshot:
 
-- **Library List:** One-tap links to **Menu** (with live pick count), **Recipes** (live full-recipe count), **Pantry & Freezer** (item count), **Frameworks**, **Recipe Importer**, **App Guide & README** (`#guide`), and **Admin** (shown when signed in as an Editor).
+- **Library List:** One-tap links to **Menu** (with live pick count), **Recipes** (live full-recipe count), **Lists** (admin-only, live grocery count), **Pantry & Freezer** (item count), **Frameworks**, **Recipe Importer**, **App Guide & README** (`#guide`), and **Admin** (shown when signed in as an Editor).
 - **Quick Access Cards & 1-Tap AI Prompt Copy:** Highlights this week's picked meals, a quick recipe jump-in, a live count of pantry items currently running **Low** or **Out**, and a **`Copy AI Recipe Prompt`** button that copies the full [AI Recipe-to-JSON Prompt & Template](#ai-recipe-to-json-prompt--template) straight to your clipboard.
 
 ### 2. Menu & Ingredient List (`#menu`)
@@ -72,9 +72,14 @@ Your full searchable household recipe book and distraction-free cooking view:
   - **Unified Photo / Artwork Preview:** Shows the active dish picture whether it comes from a custom uploaded/URL `imageUrl` or built-in storybook art (`Built-in Artwork` badge from `MENU_IMAGES`). Uploaded photos are automatically compressed in-browser with a 700 KB image / 950 KB Firestore document size guard.
   - **Unsaved-Changes Protection:** Prompts before accidentally navigating away or closing the tab with unsaved edits, and pauses background Firestore re-renders while you are typing.
 
-### 4. Pantry & Freezer (`#pantry`)
+### 4. Pantry & Freezer (`#pantry`) & Shopping Lists (`#lists`)
 
-Tracks everything stocked across your kitchen so weekly meal planning and grocery shopping stay accurate:
+- **Shopping & Household Lists (`#lists`, Admin Read & Write Only):**
+  - Simplified AnyList-style flat checklist starting with **`Grocery`** plus **`+ New List`** (Costco, Target, Hardware, etc.), synced live via private Firestore `lists/{listId}` rules (`allow read, write: if isAdmin()`).
+  - Type anything into the quick-add bar (with live autocomplete from that list's **`★ Favorites`** and **`Recent`** items), star household staples for 1-tap re-adding, tap **`✎`** on any row to add an optional note/qty, drag the **`⠿`** handle on mobile or desktop to reorder manually (or sort **`A–Z`** / **`Newest`**), and cross items off into a collapsible **`Checked`** section with **`Clear Checked`**.
+  - **1-Tap Add from Recipes, Menu & Pantry:** Use **`+ Add to List`** on `#recipe/<id>` (multi-select sheet that pre-unchecks `#pantry` In Stock items), **`Send to Grocery`** on the Menu Ingredient List, or **`+ List`** on Pantry `Low` / `Out` items and the Stock Pop-Up (automatically showing **`✓ On List`** once added).
+
+**Pantry & Freezer (`#pantry`):** Tracks everything stocked across your kitchen so weekly meal planning and grocery shopping stay accurate:
 
 - **Locations:** Organized by **`Pantry`**, **`Freezer`**, **`Fridge`**, **`Spices`**, and **`FD`** (Freeze-Dried), with live search across all items.
 - **Quick Filters:** Filter instantly by **`Use Soon`**, **`To Make`**, or **`Low / Out`**.

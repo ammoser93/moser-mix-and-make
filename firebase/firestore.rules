@@ -51,6 +51,11 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Shopping & Household Lists: private (never publicly readable!); admin-only read & write
+    match /lists/{listId} {
+      allow read, write: if isAdmin();
+    }
+
     // Admin Allowlist: private (never publicly readable!).
     // Signed-in users can only check their own doc; admins can list & manage all admins.
     match /admins/{email} {

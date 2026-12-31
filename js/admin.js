@@ -78,7 +78,7 @@
     openSections.clear();
   }
 
-  function renderView({ canEdit, authUser, recipes, pantry, masterTags, pantryLocations, admins, weeklyPicks }) {
+  function renderView({ canEdit, authUser, recipes, pantry, lists = [], masterTags, pantryLocations, admins, weeklyPicks }) {
     if (!canEdit) {
       return `
         <header class="page-head">
@@ -113,6 +113,12 @@
       Array.isArray(pantryLocations) && pantryLocations.length
         ? pantryLocations
         : ["Pantry", "Freezer", "Fridge", "Spices", "FD"];
+    const managedLists =
+      Array.isArray(lists) && lists.length
+        ? lists
+        : window.MoserLists
+        ? window.MoserLists.ensureLists(lists)
+        : [{ id: "grocery", name: "Grocery", order: 0, items: [] }];
     const sortedSources = Object.keys(sourceUsage).sort((a, b) =>
       a.localeCompare(b, undefined, { sensitivity: "base" })
     );
@@ -228,6 +234,47 @@
                   <button type="button" class="btn btn--danger btn--sm" data-delete-loc="${escapeHtml(loc)}" ${arr.length <= 1 ? "disabled" : ""}>Remove</button>
                 </div>
               </li>`)
+              .join("")}
+          </ul>
+        </div>
+      </details>
+
+      <!-- 2a2. Household Lists Manager -->
+      <details class="admin-section admin-collapsible" data-admin-section="lists" ${openSections.has("lists") ? "open" : ""}>
+        <summary class="admin-collapsible__summary">
+          <div>
+            <h2 class="eink-card__title" style="margin:0;">Lists Manager</h2>
+            <p class="eink-card__body" style="margin-top:0.2rem;">Rename, delete, or reorder your household lists on the <strong>Lists</strong> tab (drag or tap ↑ / ↓ on mobile).</p>
+          </div>
+          <span class="admin-collapsible__right">
+            <span class="tag">${managedLists.length} list${managedLists.length === 1 ? "" : "s"}</span>
+            <span class="admin-collapsible__chevron" aria-hidden="true">▸</span>
+          </span>
+        </summary>
+        <div class="admin-collapsible__body">
+          <ul class="admin-list" id="admin-lists-list">
+            ${managedLists
+              .map((l, idx, arr) => {
+                const activeCount = (l.items || []).filter((it) => !it.checked).length;
+                return `
+              <li class="admin-list__row admin-list__row--draggable" draggable="true" data-mlist-index="${idx}" data-mlist-id="${escapeHtml(l.id)}">
+                <div class="admin-list__lead">
+                  <span class="admin-drag-handle" title="Drag to reorder" aria-hidden="true">⠿</span>
+                  <div>
+                    <strong>${escapeHtml(l.name)}</strong>
+                    <span class="field-hint" style="margin-left:0.45rem;">${activeCount} item${activeCount === 1 ? "" : "s"}</span>
+                  </div>
+                </div>
+                <div class="header-btn-group">
+                  <span class="admin-order-btns">
+                    <button type="button" class="btn btn--ghost btn--sm admin-order-btn" data-move-mlist-up="${idx}" aria-label="Move ${escapeHtml(l.name)} up" title="Move up" ${idx === 0 ? "disabled" : ""}>↑</button>
+                    <button type="button" class="btn btn--ghost btn--sm admin-order-btn" data-move-mlist-down="${idx}" aria-label="Move ${escapeHtml(l.name)} down" title="Move down" ${idx === arr.length - 1 ? "disabled" : ""}>↓</button>
+                  </span>
+                  <button type="button" class="btn btn--ghost btn--sm" data-rename-mlist="${escapeHtml(l.id)}">Rename</button>
+                  <button type="button" class="btn btn--danger btn--sm" data-delete-mlist="${escapeHtml(l.id)}" ${arr.length <= 1 ? "disabled" : ""}>Delete</button>
+                </div>
+              </li>`;
+              })
               .join("")}
           </ul>
         </div>
@@ -407,7 +454,7 @@
     `;
   }
 
-  function bindEvents(stage, { masterTags, pantryLocations = [], recipes = [], pantry = [], onResetMenu }) {
+  function bindEvents(stage, { masterTags, pantryLocations = [], recipes = [], pantry = [], lists = [], onResetMenu }) {
     const statusEl = stage.querySelector("#admin-backup-status");
 
     // Preserve open/closed state during live Firestore re-renders on Admin
@@ -702,6 +749,107 @@
           await window.MoserDB.savePantryLocations(activeLocs.filter((l) => l !== loc));
         } catch (err) {
           alert(err?.message || "Could not remove location.");
+        }
+      });
+    });
+
+    // Household Lists Manager (Rename / Delete / Reorder)
+    const managedLists =
+      Array.isArray(lists) && lists.length
+        ? lists
+        : window.MoserLists
+        ? window.MoserLists.ensureLists(lists)
+        : [];
+
+    const reorderManagedLists = async (fromIdx, toIdx) => {
+      const next = [...managedLists];
+      if (fromIdx < 0 || toIdx < 0 || fromIdx >= next.length || toIdx >= next.length || fromIdx === toIdx) return;
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      try {
+        await Promise.all(next.map((l, i) => window.MoserDB.saveList({ ...l, order: i })));
+      } catch (err) {
+        alert(err?.message || "Could not reorder lists.");
+      }
+    };
+
+    stage.querySelectorAll("[data-move-mlist-up]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.moveMlistUp);
+        reorderManagedLists(idx, idx - 1);
+      });
+    });
+
+    stage.querySelectorAll("[data-move-mlist-down]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.moveMlistDown);
+        reorderManagedLists(idx, idx + 1);
+      });
+    });
+
+    const mlistEl = stage.querySelector("#admin-lists-list");
+    if (mlistEl) {
+      let draggedMlistIdx = null;
+      mlistEl.querySelectorAll("[data-mlist-index]").forEach((row) => {
+        row.addEventListener("dragstart", (e) => {
+          draggedMlistIdx = Number(row.dataset.mlistIndex);
+          row.classList.add("is-dragging");
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", String(draggedMlistIdx));
+          }
+        });
+        row.addEventListener("dragover", (e) => {
+          if (draggedMlistIdx === null) return;
+          e.preventDefault();
+          row.classList.add("is-drag-over");
+        });
+        row.addEventListener("dragleave", () => row.classList.remove("is-drag-over"));
+        row.addEventListener("drop", (e) => {
+          e.preventDefault();
+          row.classList.remove("is-drag-over");
+          const targetIdx = Number(row.dataset.mlistIndex);
+          const fromIdx = draggedMlistIdx;
+          draggedMlistIdx = null;
+          if (fromIdx !== null && fromIdx !== targetIdx) reorderManagedLists(fromIdx, targetIdx);
+        });
+        row.addEventListener("dragend", () => {
+          draggedMlistIdx = null;
+          mlistEl.querySelectorAll(".is-dragging, .is-drag-over").forEach((el) => {
+            el.classList.remove("is-dragging", "is-drag-over");
+          });
+        });
+      });
+    }
+
+    stage.querySelectorAll("[data-rename-mlist]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.renameMlist;
+        const target = managedLists.find((l) => l.id === id);
+        if (!target) return;
+        const nextRaw = window.prompt(`Rename "${target.name}" to:`, target.name);
+        if (nextRaw === null) return;
+        const nextName = nextRaw.trim();
+        if (!nextName || nextName === target.name) return;
+        try {
+          await window.MoserDB.saveList({ ...target, name: nextName });
+        } catch (err) {
+          alert(err?.message || "Could not rename list.");
+        }
+      });
+    });
+
+    stage.querySelectorAll("[data-delete-mlist]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (managedLists.length <= 1) return;
+        const id = btn.dataset.deleteMlist;
+        const target = managedLists.find((l) => l.id === id);
+        if (!target) return;
+        if (!window.confirm(`Delete "${target.name}" and all its items?`)) return;
+        try {
+          await window.MoserDB.deleteList(id);
+        } catch (err) {
+          alert(err?.message || "Could not delete list.");
         }
       });
     });

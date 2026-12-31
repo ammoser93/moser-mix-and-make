@@ -4278,6 +4278,445 @@ button {
   font-weight: 500;
 }
 
+/* --------------------------------------------------------------------------
+   Feature 22: Shopping & Household Lists (#lists) & Add-to-List Flows
+   -------------------------------------------------------------------------- */
+
+.page-head--compact {
+  padding-bottom: 0.65rem;
+  margin-bottom: 0.9rem;
+}
+
+.page-head--compact .page-title {
+  margin-bottom: 0;
+}
+
+.list-toolbar {
+  gap: 0.55rem;
+  margin-bottom: 0.85rem;
+}
+
+.list-add-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.list-add-bar__field {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.list-add-bar__input {
+  width: 100%;
+  max-width: none;
+}
+
+.list-suggest-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.list-controls-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.list-controls-row__pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.list-controls-row__pills::-webkit-scrollbar {
+  display: none;
+}
+
+.list-controls-row__pills .pill {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.sort-select--compact {
+  height: 32px;
+  padding: 0 0.5rem;
+  font-size: 0.78rem;
+  flex-shrink: 0;
+  border-radius: var(--radius-pill);
+}
+
+.list-quick-drawer {
+  margin-bottom: 1rem;
+  padding: 0.85rem 1rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-md);
+}
+
+.list-quick-drawer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.list-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.42rem;
+}
+
+.list-quick-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-subtle);
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  color: var(--ink-primary);
+  overflow: hidden;
+}
+
+.list-quick-chip.is-on-list {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.list-quick-chip--btn,
+.list-quick-chip__add {
+  padding: 0.28rem 0.68rem;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.list-quick-chip__add {
+  padding-right: 0.35rem;
+}
+
+.list-quick-chip__rm {
+  padding: 0.25rem 0.5rem 0.25rem 0.2rem;
+  border: 0;
+  background: transparent;
+  font-size: 0.92rem;
+  line-height: 1;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.list-quick-chip__rm:hover {
+  color: var(--status-out);
+}
+
+.list-items {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-bottom: 1px solid var(--rule);
+  padding: 0.25rem 0.15rem;
+  transition: background-color 0.12s ease, opacity 0.12s ease;
+}
+
+.list-row.is-dragging {
+  opacity: 0.45;
+}
+
+.list-row.is-drag-over {
+  background-color: var(--accent-soft);
+  border-top: 2px solid var(--accent);
+}
+
+.list-row.is-drag-over-below {
+  background-color: var(--accent-soft);
+  border-bottom: 2px solid var(--accent);
+}
+
+.list-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+  font-size: 1rem;
+  padding: 0.45rem 0.35rem;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  flex-shrink: 0;
+}
+
+.list-drag-handle:active {
+  cursor: grabbing;
+  color: var(--accent);
+}
+
+.pill--new-list {
+  border-style: dashed;
+  color: var(--accent);
+}
+
+.pantry-on-list-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 0.6rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--accent-soft);
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: border-color 0.14s ease;
+}
+
+.pantry-on-list-badge:hover {
+  border-color: var(--accent);
+}
+
+.pantry-modal__on-list {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.list-row__check-btn {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.55rem 0.25rem;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.list-row__check-btn .check-box {
+  margin-top: 0.18rem;
+}
+
+.list-row__check-btn.is-checked .check-box {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: #fdfbf7;
+}
+
+.list-row__check-btn.is-checked .list-row__text {
+  text-decoration: line-through;
+  color: var(--ink-muted);
+}
+
+.list-row__text-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.list-row__text {
+  font-size: 1rem;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.list-row__note {
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+.list-row__source {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+}
+
+.list-row__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  flex-shrink: 0;
+}
+
+.list-star-btn.is-fav {
+  color: var(--accent);
+}
+
+.list-edit-btn,
+.list-del-btn {
+  font-size: 0.92rem;
+  color: var(--ink-muted);
+}
+
+.list-row--editing {
+  padding: 0.65rem 0.25rem;
+}
+
+.list-inline-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.75rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-md);
+}
+
+.list-inline-edit__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.list-checked {
+  margin-top: 1.25rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  padding: 0.65rem 0.9rem;
+}
+
+.list-checked__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  list-style: none;
+}
+
+.list-checked__summary::-webkit-details-marker {
+  display: none;
+}
+
+.list-items--checked {
+  margin-top: 0.55rem;
+}
+
+/* Recipe Detail Add-to-List (Option A heading button + Option B per-ingredient +) */
+.recipe-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.recipe-section-head .recipe-section-title {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Add-to-List Recipe Sheet Modal */
+.atl-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.atl-list-select-wrap {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.atl-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 46vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  padding: 0.25rem 0.65rem;
+  margin-bottom: 0.85rem;
+}
+
+.atl-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.atl-item:last-child {
+  border-bottom: 0;
+}
+
+.atl-cb {
+  margin-top: 0.2rem;
+  flex-shrink: 0;
+}
+
+.atl-item__text {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-primary);
+}
+
+@media (max-width: 640px) {
+  .list-controls-row__pills .pill {
+    min-height: 32px;
+    padding: 0 0.62rem;
+    font-size: 0.76rem;
+  }
+
+  .sort-select--compact {
+    height: 32px;
+    padding: 0 0.45rem;
+    font-size: 0.76rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .menu-card.just-picked,
   .menu-card.is-picked .menu-card__stamp,

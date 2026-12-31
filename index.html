@@ -51,6 +51,7 @@
             <span class="nav-count-badge" data-menu-count hidden>0</span>
           </a>
           <a class="top-nav__link" href="#recipes" data-nav="recipes">Recipes</a>
+          <a class="top-nav__link" href="#lists" data-nav="lists">Lists</a>
           <a class="top-nav__link" href="#pantry" data-nav="pantry">Pantry</a>
           <a class="top-nav__link" href="#frameworks" data-nav="frameworks">Frameworks</a>
           <a class="top-nav__link" href="#import" data-nav="import">Import</a>
@@ -167,6 +168,15 @@
         </svg>
         <span>Recipes</span>
       </a>
+      <a class="mobile-nav__link" href="#lists" data-nav="lists">
+        <svg class="mobile-nav__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 6h11M9 12h11M9 18h11" />
+          <polyline points="4 6 5.5 7.5 7.5 4.5" />
+          <polyline points="4 12 5.5 13.5 7.5 10.5" />
+          <polyline points="4 18 5.5 19.5 7.5 16.5" />
+        </svg>
+        <span>Lists</span>
+      </a>
       <a class="mobile-nav__link" href="#pantry" data-nav="pantry">
         <svg class="mobile-nav__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M4 7h16M4 12h16M4 17h16" />
@@ -182,13 +192,6 @@
           <path d="M1 14h6M9 8h6M17 16h6" />
         </svg>
         <span>Tools</span>
-      </a>
-      <a class="mobile-nav__link" href="#import" data-nav="import">
-        <svg class="mobile-nav__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-          <circle cx="12" cy="13" r="3.5" />
-        </svg>
-        <span>Import</span>
       </a>
     </nav>
 
@@ -233,6 +236,17 @@
       </div>
     </div>
 
+    <!-- Add Recipe Ingredients to List Sheet (Feature 22) -->
+    <div id="add-to-list-modal" class="modal-backdrop modal-backdrop--sheet" role="dialog" aria-modal="true" aria-labelledby="atl-modal-title" hidden>
+      <div class="modal-card modal-card--sheet">
+        <div class="modal-card__head">
+          <h2 id="atl-modal-title" class="modal-card__title">Add Ingredients to List</h2>
+          <button type="button" class="btn btn--ghost modal-close" id="atl-modal-close" aria-label="Close">✕</button>
+        </div>
+        <div id="atl-modal-body"></div>
+      </div>
+    </div>
+
     <!-- Quiet App Toast -->
     <div id="app-toast" class="app-toast" role="status" aria-live="polite" hidden></div>
 
@@ -249,6 +263,7 @@
     <script src="js/recipe-mentions.js"></script>
     <script src="js/recipe-form.js"></script>
     <script src="js/pantry.js"></script>
+    <script src="js/lists.js"></script>
     <script src="js/frameworks.js"></script>
     <script src="js/importer.js"></script>
     <script src="js/admin.js"></script>

@@ -28,7 +28,11 @@
     pantryLocations: [...(window.MoserDB?.DEFAULT_PANTRY_LOCATIONS || ["Pantry", "Freezer", "Fridge", "Spices", "FD"])],
     frameworkDefaults: {},
     pantry: (window.MOSER_SAMPLE_DATA?.pantry || []).map((item) => ({ ...item })),
+    lists: [],
+    listsError: null,
+    listsUI: { activeListId: "grocery", drawer: null, editingItemId: null, reorderMode: false, checkedOpen: false, draftInput: "" },
     activePantryModalId: null,
+    activeAddToListRecipeId: null,
     admins: [],
     pantryUI: { search: "", location: "All", flag: "all", showForm: false, editingId: null },
     importerUI: { tab: "text", rawText: "", draftRecipe: null, draftBatch: null, error: "" },
@@ -43,12 +47,13 @@
 
   let liveUnsubs = [];
   let adminUnsub = null;
+  let listsUnsub = null;
   let activeEditorGuard = null;
   let activeDetailMentions = null;
   let lastCommittedHash = window.location.hash || "#home";
   let suppressNextHashGuard = false;
   const SCROLL_STORAGE_KEY = "moser_scroll_memory_v1";
-  const SCROLL_MEMORY_ROUTES = new Set(["recipes", "menu", "pantry"]);
+  const SCROLL_MEMORY_ROUTES = new Set(["recipes", "menu", "pantry", "lists"]);
   const scrollMemory = (() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(SCROLL_STORAGE_KEY) || "{}");
@@ -56,9 +61,10 @@
         recipes: Number(saved.recipes) || 0,
         menu: Number(saved.menu) || 0,
         pantry: Number(saved.pantry) || 0,
+        lists: Number(saved.lists) || 0,
       };
     } catch {
-      return { recipes: 0, menu: 0, pantry: 0 };
+      return { recipes: 0, menu: 0, pantry: 0, lists: 0 };
     }
   })();
   let isRestoringScroll = false;
@@ -128,6 +134,7 @@
   function renderUnlessEditing() {
     if (activeEditorGuard && activeEditorGuard.isDirty()) return;
     if (state.route === "pantry" && state.pantryUI.showForm) return;
+    if (state.route === "lists" && state.listsUI.editingItemId) return;
     renderPreservingScroll();
   }
 
@@ -237,6 +244,7 @@
     recipe: "Recipes",
     "recipe-new": "New Recipe",
     "recipe-edit": "Edit Recipe",
+    lists: "Lists",
     pantry: "Pantry & Freezer",
     frameworks: "Frameworks",
     framework: "Frameworks",
@@ -557,6 +565,10 @@
           adminUnsub();
           adminUnsub = null;
         }
+        if (listsUnsub) {
+          listsUnsub();
+          listsUnsub = null;
+        }
         if (state.isAdmin) {
           adminUnsub = window.MoserDB.subscribeAdmins(
             (list) => {
@@ -565,8 +577,24 @@
             },
             () => {}
           );
+          listsUnsub = window.MoserDB.subscribeLists(
+            (listDocs) => {
+              state.lists = listDocs;
+              state.listsError = null;
+              renderUnlessEditing();
+            },
+            (err) => {
+              state.listsError =
+                err?.code === "permission-denied"
+                  ? "Publish the updated firebase/firestore.rules in Firebase Console to enable private admin-only Lists sync."
+                  : err?.message || "Could not load Lists from Firebase.";
+              if (state.route === "lists") render();
+            }
+          );
         } else {
           state.admins = [];
+          state.lists = [];
+          state.listsError = null;
         }
 
         syncAuthUI();
@@ -666,7 +694,7 @@
         frameworkRecipeId: params.get("recipe") || null,
       };
     }
-    const valid = ["home", "menu", "recipes", "pantry", "frameworks", "import", "admin", "guide"];
+    const valid = ["home", "menu", "recipes", "lists", "pantry", "frameworks", "import", "admin", "guide"];
     return {
       route: valid.includes(pathPart) ? pathPart : "home",
       recipeId: null,
@@ -833,6 +861,13 @@
       }
 
       <div class="pantry-modal__footer">
+        ${(() => {
+          if (!editable) return "";
+          const onGrocery = getGroceryItemNameSet().has(String(item.name || "").trim().toLowerCase());
+          return onGrocery
+            ? `<a href="#lists" class="btn modal-full-btn pantry-modal__on-list" data-pantry-modal-nav>✓ On Grocery List →</a>`
+            : `<button type="button" class="btn modal-full-btn" data-pm-add-list="${escapeHtml(item.name)}">+ Add to Grocery List</button>`;
+        })()}
         ${
           linkedRecipe
             ? `<a href="#recipe/${encodeURIComponent(linkedRecipe.id)}" class="btn btn--primary modal-full-btn" data-pantry-modal-nav>View Recipe: ${escapeHtml(linkedRecipe.title)} →</a>`
@@ -875,6 +910,17 @@
         return;
       }
 
+      const addListBtn = e.target.closest("[data-pm-add-list]");
+      if (addListBtn && canEdit()) {
+        const name = addListBtn.dataset.pmAddList;
+        if (name) {
+          addEntriesToHouseholdList([{ text: name }]).then(() => {
+            if (state.activePantryModalId) renderPantryStockModal();
+          });
+        }
+        return;
+      }
+
       const openPantryBtn = e.target.closest("[data-pm-open-pantry]");
       if (openPantryBtn) {
         state.pantryUI.search = openPantryBtn.dataset.pmOpenPantry || "";
@@ -897,6 +943,207 @@
       e.preventDefault();
       e.stopPropagation();
       openPantryStockModal(btn.dataset.pantryMention);
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     Feature 22: Shared Add-to-List Helper & Recipe Ingredients Sheet
+     ------------------------------------------------------------------------ */
+
+  function getGroceryItemNameSet() {
+    if (!window.MoserLists) return new Set();
+    const grocery = window.MoserLists.getActiveList(state.lists, "grocery");
+    return new Set(
+      (grocery?.items || [])
+        .filter((it) => !it.checked && it.text)
+        .map((it) => String(it.text).trim().toLowerCase())
+    );
+  }
+
+  async function saveHouseholdList(list) {
+    if (canEdit() && window.MoserDB) {
+      const saved = await window.MoserDB.saveList(list);
+      const idx = state.lists.findIndex((l) => l.id === saved.id);
+      if (idx >= 0) state.lists[idx] = saved;
+      else state.lists.push(saved);
+      return saved;
+    }
+    const idx = state.lists.findIndex((l) => l.id === list.id);
+    if (idx >= 0) state.lists[idx] = list;
+    else state.lists.push(list);
+    renderPreservingScroll();
+    return list;
+  }
+
+  async function addEntriesToHouseholdList(entries, { listId = null } = {}) {
+    if (!canEdit() || !window.MoserLists) {
+      openAuthModal();
+      return null;
+    }
+    const allLists = window.MoserLists.ensureLists(state.lists);
+    const targetList = window.MoserLists.getActiveList(allLists, listId || "grocery");
+    const res = window.MoserLists.addItemsToList(targetList, entries);
+    const totalAdded = res.addedCount + res.uncheckedCount;
+
+    if (totalAdded > 0) {
+      try {
+        await saveHouseholdList(res.nextList);
+        const msg =
+          totalAdded === 1
+            ? `Added to ${targetList.name}`
+            : `Added ${totalAdded} items to ${targetList.name}`;
+        showAppToast(res.skippedCount ? `${msg} (${res.skippedCount} already on list)` : msg);
+      } catch (err) {
+        showAppToast(
+          err?.code === "permission-denied"
+            ? "Publish firestore.rules in Firebase Console to save Lists"
+            : err?.message || "Could not save to list"
+        );
+      }
+    } else if (res.skippedCount > 0) {
+      showAppToast(
+        res.skippedCount === 1
+          ? `Already on ${targetList.name}`
+          : `All ${res.skippedCount} items already on ${targetList.name}`
+      );
+    }
+    return res;
+  }
+
+  function isIngredientInPantryStock(rawIngredient) {
+    if (!window.MoserMentions || !state.pantry.length) return false;
+    const re = new RegExp(window.MoserMentions.PANTRY_MENTION_RE.source, "g");
+    let m;
+    while ((m = re.exec(String(rawIngredient || ""))) !== null) {
+      const pItem = state.pantry.find((p) => String(p.id) === String(m[2]));
+      if (pItem && derivePantryStatus(pItem.qty) === "ok") return true;
+    }
+    return false;
+  }
+
+  function openAddToListModal(recipeId) {
+    const modal = document.getElementById("add-to-list-modal");
+    const bodyEl = document.getElementById("atl-modal-body");
+    const titleEl = document.getElementById("atl-modal-title");
+    if (!modal || !bodyEl) return;
+
+    const recipe = state.recipes.find((r) => r.id === recipeId);
+    if (!recipe) return;
+
+    state.activeAddToListRecipeId = recipeId;
+    const allLists = window.MoserLists ? window.MoserLists.ensureLists(state.lists) : [{ id: "grocery", name: "Grocery" }];
+    const defaultList = window.MoserLists ? window.MoserLists.getActiveList(allLists, state.listsUI.activeListId || "grocery") : allLists[0];
+    const items = getRecipeAllIngredients(recipe);
+
+    if (titleEl) titleEl.textContent = `Add from ${recipe.title}`;
+
+    const rowsHtml = items
+      .map((raw, idx) => {
+        const clean = plainMentionText(raw).trim();
+        const inStock = isIngredientInPantryStock(raw);
+        return `
+          <label class="atl-item">
+            <input type="checkbox" class="atl-cb" data-atl-text="${escapeHtml(clean)}" ${inStock ? "" : "checked"} />
+            <span class="atl-item__text">${escapeHtml(clean)}</span>
+            ${inStock ? `<span class="pantry-stock-pill is-ok">In Pantry</span>` : ""}
+          </label>`;
+      })
+      .join("");
+
+    const initialChecked = items.filter((raw) => !isIngredientInPantryStock(raw)).length;
+
+    bodyEl.innerHTML = `
+      <div class="atl-controls">
+        <label class="field-label atl-list-select-wrap">
+          <span>Target List</span>
+          <select id="atl-target-list" class="field-input field-input--sm">
+            ${allLists
+              .map(
+                (l) =>
+                  `<option value="${escapeHtml(l.id)}" ${l.id === defaultList.id ? "selected" : ""}>${escapeHtml(l.name)}</option>`
+              )
+              .join("")}
+          </select>
+        </label>
+        <div class="header-btn-group">
+          <button type="button" class="btn btn--ghost btn--sm" id="atl-select-all">All</button>
+          <button type="button" class="btn btn--ghost btn--sm" id="atl-select-none">None</button>
+        </div>
+      </div>
+
+      <div class="atl-list" id="atl-list">${rowsHtml || `<p class="field-hint">No ingredients found on this recipe.</p>`}</div>
+
+      <div class="pantry-modal__footer">
+        <button type="button" class="btn btn--primary modal-full-btn" id="atl-confirm-btn" ${initialChecked === 0 ? "disabled" : ""}>
+          Add to ${escapeHtml(defaultList.name)} (${initialChecked})
+        </button>
+      </div>
+    `;
+
+    modal.hidden = false;
+  }
+
+  function closeAddToListModal() {
+    const modal = document.getElementById("add-to-list-modal");
+    if (modal) modal.hidden = true;
+    state.activeAddToListRecipeId = null;
+  }
+
+  function initAddToListModal() {
+    const modal = document.getElementById("add-to-list-modal");
+    const closeBtn = document.getElementById("atl-modal-close");
+    const bodyEl = document.getElementById("atl-modal-body");
+    if (!modal || !bodyEl) return;
+
+    const syncBtn = () => {
+      const btn = bodyEl.querySelector("#atl-confirm-btn");
+      const sel = bodyEl.querySelector("#atl-target-list");
+      const count = bodyEl.querySelectorAll(".atl-cb:checked").length;
+      const listName = sel?.options?.[sel.selectedIndex]?.text || "List";
+      if (btn) {
+        btn.textContent = `Add to ${listName} (${count})`;
+        btn.disabled = count === 0;
+      }
+    };
+
+    closeBtn?.addEventListener("click", closeAddToListModal);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeAddToListModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !modal.hidden) closeAddToListModal();
+    });
+
+    bodyEl.addEventListener("change", (e) => {
+      if (e.target.matches(".atl-cb, #atl-target-list")) syncBtn();
+    });
+
+    bodyEl.addEventListener("click", async (e) => {
+      if (e.target.closest("#atl-select-all")) {
+        bodyEl.querySelectorAll(".atl-cb").forEach((cb) => (cb.checked = true));
+        syncBtn();
+        return;
+      }
+      if (e.target.closest("#atl-select-none")) {
+        bodyEl.querySelectorAll(".atl-cb").forEach((cb) => (cb.checked = false));
+        syncBtn();
+        return;
+      }
+      if (e.target.closest("#atl-confirm-btn")) {
+        const recipe = state.recipes.find((r) => r.id === state.activeAddToListRecipeId);
+        const sel = bodyEl.querySelector("#atl-target-list");
+        const targetListId = sel?.value || "grocery";
+        const entries = [...bodyEl.querySelectorAll(".atl-cb:checked")]
+          .map((cb) => ({
+            text: cb.dataset.atlText || "",
+            source: recipe?.title || "",
+          }))
+          .filter((x) => x.text);
+        closeAddToListModal();
+        if (entries.length) {
+          await addEntriesToHouseholdList(entries, { listId: targetListId });
+        }
+      }
     });
   }
 
@@ -1069,6 +1316,33 @@
         });
         break;
       }
+      case "lists":
+        stage.innerHTML =
+          banner +
+          window.MoserLists.renderView({
+            lists: state.lists,
+            uiState: state.listsUI,
+            canEdit: canEdit(),
+            listsError: state.listsError,
+          });
+        window.MoserLists.bindEvents(stage, {
+          lists: state.lists,
+          uiState: state.listsUI,
+          canEdit: canEdit(),
+          onRerender: () => renderPreservingScroll(),
+          onSaveList: async (nextList) => {
+            await saveHouseholdList(nextList);
+          },
+          onDeleteList: async (id) => {
+            if (canEdit() && window.MoserDB) {
+              await window.MoserDB.deleteList(id);
+            }
+            state.lists = state.lists.filter((l) => l.id !== id);
+            renderPreservingScroll();
+          },
+          onToast: (msg) => showAppToast(msg),
+        });
+        break;
       case "pantry":
         stage.innerHTML =
           banner +
@@ -1076,6 +1350,7 @@
             items: state.pantry,
             recipes: state.recipes,
             locations: state.pantryLocations,
+            groceryItemNames: getGroceryItemNameSet(),
             uiState: state.pantryUI,
             canEdit: canEdit(),
             isLive: isLive(),
@@ -1148,6 +1423,10 @@
           },
           onImportItems: async (list) => {
             await window.MoserDB.batchImportPantry(list);
+          },
+          onAddToList: async (itemName) => {
+            await addEntriesToHouseholdList([{ text: itemName }]);
+            renderPreservingScroll();
           },
         });
         break;
@@ -1265,6 +1544,7 @@
             authUser: state.authUser,
             recipes: state.recipes,
             pantry: state.pantry,
+            lists: state.lists,
             masterTags: state.masterTags,
             pantryLocations: state.pantryLocations,
             admins: state.admins,
@@ -1275,6 +1555,7 @@
           pantryLocations: state.pantryLocations,
           recipes: state.recipes,
           pantry: state.pantry,
+          lists: state.lists,
           onResetMenu: async () => {
             state.weeklyPicks.clear();
             state.checkedGroceryKeys.clear();
@@ -1347,6 +1628,25 @@
               <span class="home-nav-link__right">${recipesCount} ${isLive() ? "saved" : "samples"} →</span>
             </a>
           </li>
+          ${
+            canEdit()
+              ? (() => {
+                  const groceryList = window.MoserLists
+                    ? window.MoserLists.getActiveList(state.lists, "grocery")
+                    : null;
+                  const uncheckedCount = (groceryList?.items || []).filter((i) => !i.checked).length;
+                  return `<li class="home-nav-item">
+                    <a class="home-nav-link" href="#lists">
+                      <div>
+                        <span class="home-nav-link__title">Lists</span>
+                        <span class="home-nav-link__desc">Shared grocery &amp; shopping lists with staples and quick-add</span>
+                      </div>
+                      <span class="home-nav-link__right">${uncheckedCount ? `${uncheckedCount} to buy` : "Open"} →</span>
+                    </a>
+                  </li>`;
+                })()
+              : ""
+          }
           <li class="home-nav-item">
             <a class="home-nav-link" href="#pantry">
               <div>
@@ -1713,6 +2013,11 @@
             <h2 id="grocery-heading" class="eink-card__title" style="margin:0;">Ingredient List</h2>
           </div>
           <div class="header-btn-group">
+            ${
+              canEdit()
+                ? `<button type="button" class="btn btn--primary btn--sm" id="send-grocery-to-list">Send to Grocery</button>`
+                : ""
+            }
             <button type="button" class="btn btn--sm" id="copy-grocery">Copy List</button>
             <button type="button" class="btn btn--ghost btn--sm" id="close-grocery">Close</button>
           </div>
@@ -1840,6 +2145,25 @@
       state.showGroceryList = false;
       saveWeeklyPicks();
       render();
+    });
+
+    stage.querySelector("#send-grocery-to-list")?.addEventListener("click", async () => {
+      const picked = state.recipes.filter((r) => state.weeklyPicks.has(r.id));
+      const entries = [];
+      picked.forEach((r) => {
+        getRecipeAllIngredients(r).forEach((ing, i) => {
+          const done = state.checkedGroceryKeys.has(`grocery:${r.id}:${i}`);
+          if (!done) {
+            const clean = plainMentionText(ing).trim();
+            if (clean) entries.push({ text: clean, source: r.title });
+          }
+        });
+      });
+      if (!entries.length) {
+        showAppToast("All Menu ingredients are already checked off");
+        return;
+      }
+      await addEntriesToHouseholdList(entries, { listId: "grocery" });
     });
 
     stage.querySelector("#copy-grocery")?.addEventListener("click", async () => {
@@ -2426,7 +2750,14 @@
 
       <div class="recipe-layout">
         <section aria-labelledby="ingredients-heading">
-          <h2 id="ingredients-heading" class="recipe-section-title">Ingredients</h2>
+          <div class="recipe-section-head">
+            <h2 id="ingredients-heading" class="recipe-section-title">Ingredients</h2>
+            ${
+              canEdit() && getRecipeAllIngredients(recipe).length
+                ? `<button type="button" class="btn btn--ghost btn--sm" id="recipe-add-to-list-btn">+ Add to List</button>`
+                : ""
+            }
+          </div>
           ${ingGroups
             .map(
               (group, gi) => `
@@ -2537,6 +2868,11 @@
 
     stage.querySelectorAll("[data-fav-toggle]").forEach((btn) => {
       btn.addEventListener("click", () => toggleRecipeFavorite(btn.dataset.favToggle));
+    });
+
+    // Feature 22: Add recipe ingredients to list sheet
+    stage.querySelector("#recipe-add-to-list-btn")?.addEventListener("click", () => {
+      if (state.recipeId) openAddToListModal(state.recipeId);
     });
 
     const shareBtn = stage.querySelector("#recipe-share-btn");
@@ -2890,6 +3226,7 @@
     applyPrefs();
     initReaderPopover();
     initPantryStockModal();
+    initAddToListModal();
     initPWA();
     initBuildVersion();
     initFooterUpdateButton();

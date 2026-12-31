@@ -663,6 +663,92 @@
   }
 
   /* ------------------------------------------------------------------------
+     Shopping & Household Lists (lists/{listId} — Admin Read/Write Only)
+     ------------------------------------------------------------------------ */
+
+  function normalizeListItem(raw, idx = 0) {
+    const item = typeof raw === "string" ? { text: raw } : raw || {};
+    return {
+      id: String(item.id || `li-${Date.now()}-${idx}`),
+      text: String(item.text || "").trim(),
+      note: String(item.note || "").trim(),
+      checked: Boolean(item.checked),
+      addedAt: item.addedAt || "",
+      source: String(item.source || "").trim(),
+    };
+  }
+
+  function normalizeList(docId, data) {
+    const raw = data || {};
+    const items = (Array.isArray(raw.items) ? raw.items : [])
+      .map((it, idx) => normalizeListItem(it, idx))
+      .filter((it) => it.text);
+    const dedupCI = (arr, limit = 100) => {
+      const seen = new Set();
+      const out = [];
+      for (const v of Array.isArray(arr) ? arr : []) {
+        const clean = String(v || "").trim();
+        if (!clean) continue;
+        const key = clean.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(clean);
+        if (out.length >= limit) break;
+      }
+      return out;
+    };
+    const sortMode = ["manual", "alpha", "newest"].includes(raw.sortMode) ? raw.sortMode : "manual";
+    return {
+      id: docId || raw.id || slugify(raw.name || "grocery"),
+      name: String(raw.name || "Grocery").trim() || "Grocery",
+      order: Number.isFinite(Number(raw.order)) ? Number(raw.order) : 0,
+      sortMode,
+      items,
+      favorites: dedupCI(raw.favorites, 120),
+      recents: dedupCI(raw.recents, 35),
+      createdAt: raw.createdAt || "",
+      updatedAt: raw.updatedAt || "",
+    };
+  }
+
+  function subscribeLists(onData, onError) {
+    if (!init()) return () => {};
+    return db.collection("lists").onSnapshot(
+      (snap) => {
+        const lists = snap.docs
+          .map((d) => normalizeList(d.id, d.data()))
+          .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+        onData(lists);
+      },
+      (err) => onError && onError(err)
+    );
+  }
+
+  async function saveList(list) {
+    if (!init()) throw new Error("Firebase not initialized.");
+    const id = list.id ? slugify(list.id) : slugify(list.name || "list");
+    const norm = normalizeList(id, list);
+    const now = nowIso();
+    const payload = {
+      name: norm.name,
+      order: norm.order,
+      sortMode: norm.sortMode,
+      items: norm.items,
+      favorites: norm.favorites,
+      recents: norm.recents,
+      createdAt: norm.createdAt || now,
+      updatedAt: now,
+    };
+    await db.collection("lists").doc(id).set(payload, { merge: true });
+    return { id, ...payload };
+  }
+
+  async function deleteList(listId) {
+    if (!init()) throw new Error("Firebase not initialized.");
+    await db.collection("lists").doc(String(listId)).delete();
+  }
+
+  /* ------------------------------------------------------------------------
      Admin Editors (admins/{email}) & Full JSON Backup / Restore
      ------------------------------------------------------------------------ */
 
@@ -687,13 +773,14 @@
 
   async function exportAllData() {
     if (!init()) throw new Error("Firebase not initialized.");
-    const [recipesSnap, pantrySnap, tagsSnap, locSnap, fwSnap, menuSnap] = await Promise.all([
+    const [recipesSnap, pantrySnap, tagsSnap, locSnap, fwSnap, menuSnap, listsSnap] = await Promise.all([
       db.collection("recipes").get(),
       db.collection("pantry").get(),
       db.collection("settings").doc("tags").get(),
       db.collection("settings").doc("pantryLocations").get(),
       db.collection("settings").doc("frameworks").get(),
       db.collection("weeklyMenu").doc("current").get(),
+      db.collection("lists").get().catch(() => ({ docs: [] })),
     ]);
 
     return {
@@ -702,6 +789,7 @@
       exportedAt: nowIso(),
       recipes: recipesSnap.docs.map((d) => normalizeRecipe(d.id, d.data())),
       pantry: pantrySnap.docs.map((d) => normalizePantryItem(d.id, d.data())),
+      lists: (listsSnap.docs || []).map((d) => normalizeList(d.id, d.data())),
       settings: {
         tags: tagsSnap.exists ? tagsSnap.data() : { items: DEFAULT_TAGS },
         pantryLocations: locSnap.exists ? locSnap.data() : { items: DEFAULT_PANTRY_LOCATIONS },
@@ -725,6 +813,13 @@
     if (Array.isArray(bundle.pantry) && bundle.pantry.length) {
       await batchImportPantry(bundle.pantry);
       counts.pantry = bundle.pantry.length;
+    }
+
+    if (Array.isArray(bundle.lists) && bundle.lists.length) {
+      for (const l of bundle.lists) {
+        await saveList(l);
+      }
+      counts.lists = bundle.lists.length;
     }
 
     const tagItems = bundle.settings?.tags?.items;
@@ -792,6 +887,10 @@
     savePantryItem,
     deletePantryItem,
     batchImportPantry,
+    normalizeList,
+    subscribeLists,
+    saveList,
+    deleteList,
     subscribeAdmins,
     saveAdmin,
     removeAdmin,

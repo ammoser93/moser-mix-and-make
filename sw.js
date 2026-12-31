@@ -4,7 +4,7 @@
    keeping updates fresh (network-first with no-cache for app shell files).
    ========================================================================== */
 
-const CACHE_NAME = "moser-mix-and-make-v59";
+const CACHE_NAME = "moser-mix-and-make-v60";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -21,6 +21,7 @@ const APP_SHELL = [
   "./js/recipe-mentions.js",
   "./js/recipe-form.js",
   "./js/pantry.js",
+  "./js/lists.js",
   "./js/frameworks.js",
   "./js/importer.js",
   "./js/admin.js",

@@ -31,7 +31,7 @@
     return "ok";
   }
 
-  function renderView({ items, recipes = [], locations, uiState, canEdit, isLive }) {
+  function renderView({ items, recipes = [], locations, groceryItemNames = new Set(), uiState, canEdit, isLive }) {
     const activeLocations =
       Array.isArray(locations) && locations.length ? locations : LOCATIONS;
     if (uiState.location !== "All" && !activeLocations.includes(uiState.location)) {
@@ -210,6 +210,17 @@
                           ${s.label}
                         </span>
 
+                        ${(() => {
+                          const onList = groceryItemNames.has(String(item.name || "").trim().toLowerCase());
+                          if (canEdit && onList) {
+                            return `<a class="pantry-on-list-badge" href="#lists" title="Already on your Grocery list">✓ On List</a>`;
+                          }
+                          if (canEdit && deriveStatus(item.qty) !== "ok") {
+                            return `<button type="button" class="btn btn--ghost btn--sm" data-pantry-add-list="${escapeHtml(item.name)}" title="Add to Grocery list">+ List</button>`;
+                          }
+                          return "";
+                        })()}
+
                         ${
                           canEdit
                             ? `<button type="button" class="btn btn--ghost btn--sm" data-edit-pantry="${escapeHtml(item.id)}" title="Edit item">Edit</button>`
@@ -329,7 +340,7 @@
     `;
   }
 
-  function bindEvents(stage, { items, uiState, canEdit, onRerender, onSaveItem, onDeleteItem, onImportItems }) {
+  function bindEvents(stage, { items, uiState, canEdit, onRerender, onSaveItem, onDeleteItem, onImportItems, onAddToList }) {
     const search = stage.querySelector("#pantry-search");
     if (search) {
       search.addEventListener("input", (e) => {
@@ -445,6 +456,16 @@
           const item = items.find((p) => String(p.id) === String(id));
           if (!item) return;
           onSaveItem({ ...item, [field]: !item[field] });
+        });
+      });
+
+      // Quick + List button on Low / Out items (adds name only, no quantity tie-in)
+      stage.querySelectorAll("[data-pantry-add-list]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const itemName = btn.dataset.pantryAddList;
+          if (itemName && typeof onAddToList === "function") {
+            onAddToList(itemName);
+          }
         });
       });
 
